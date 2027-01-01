@@ -54,7 +54,7 @@ Run at live pace for 20 seconds each, with 1.1 s of sound for the two helper mod
 
 What that means for the delay, with a piece every 60 ms: about 105 ms for RVC, about 130 ms to the owner's ears, and about 175 ms to Discord because VB-CABLE adds its 50 ms. On the processor alone the models take about 100 ms, which is too slow for a call, so a graphics card is needed.
 
-Not yet known: how it sounds with so little sound to look at, how much a game on the same graphics card slows it, and the few ms the finished live path may add. The trial lives in the folder `trial`, which is not in git (about 2 GB).
+Not yet known: how it sounds with so little sound to look at, how much a game on the same graphics card slows it, and the few ms the finished live path may add. The trial lives in the folder `trial`, which is not in git (about 2.7 GB).
 
 Three things the trial taught:
 
