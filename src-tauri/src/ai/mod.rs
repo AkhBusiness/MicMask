@@ -23,7 +23,7 @@ use lms_mic::{now_100ns, Ring};
 use serde::Serialize;
 
 use dsp::To16k;
-use rvc::{Converter, Rvc, BLOCK_16K, FILES};
+use rvc::{voice_in, Converter, Rvc, BLOCK_16K};
 
 const OFF: u32 = 0;
 const LOADING: u32 = 1;
@@ -38,6 +38,8 @@ pub struct AiStatus {
     pub detail: String,
     /// How long the models take for one piece of 60 ms.
     pub work_ms: f32,
+    /// The voice file in use, once loaded.
+    pub voice: String,
 }
 
 struct Shared {
@@ -45,6 +47,7 @@ struct Shared {
     wanted: AtomicBool,
     state: AtomicU32,
     detail: Mutex<String>,
+    voice: Mutex<String>,
     work_ms: AtomicU32,
     semitones: AtomicU32,
     in_rate: AtomicU32,
@@ -88,6 +91,7 @@ impl Default for AiEngine {
                 wanted: AtomicBool::new(false),
                 state: AtomicU32::new(OFF),
                 detail: Mutex::new(String::new()),
+                voice: Mutex::new(String::new()),
                 work_ms: AtomicU32::new(0),
                 semitones: AtomicU32::new(0f32.to_bits()),
                 in_rate: AtomicU32::new(0),
@@ -135,6 +139,7 @@ impl AiEngine {
             state,
             detail: self.shared.detail.lock().unwrap().clone(),
             work_ms: f32::from_bits(self.shared.work_ms.load(Relaxed)),
+            voice: self.shared.voice.lock().unwrap().clone(),
         }
     }
 
@@ -184,7 +189,7 @@ impl Drop for AiEngine {
 /// Where the model files are: the folder named in `MICMASK_MODELS`, a folder `models` next to
 /// the program, or, when run from the source folder, `trial/models`.
 pub fn models_folder() -> Option<PathBuf> {
-    let complete = |folder: &PathBuf| FILES.iter().all(|file| folder.join(file).is_file());
+    let complete = |folder: &PathBuf| voice_in(folder).is_some();
     let mut places = Vec::new();
     if let Some(named) = std::env::var_os("MICMASK_MODELS") {
         places.push(PathBuf::from(named));
@@ -238,7 +243,10 @@ fn run(shared: Arc<Shared>) {
                     set(MISSING, String::new());
                 }
                 Some(folder) => match Rvc::load(&folder) {
-                    Ok(rvc) => loaded = Some(Converter::new(rvc)),
+                    Ok(rvc) => {
+                        *shared.voice.lock().unwrap() = rvc.voice_file.to_string();
+                        loaded = Some(Converter::new(rvc));
+                    }
                     Err(error) => {
                         failed = true;
                         set(ERROR, error);

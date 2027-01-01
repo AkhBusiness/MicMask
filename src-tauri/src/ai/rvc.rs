@@ -35,7 +35,17 @@ const PITCH_COLUMNS: usize = 128;
 const JOIN: usize = 480;
 const SEARCH: usize = 320;
 
-pub const FILES: [&str; 3] = ["contentvec-f.onnx", "rmvpe.onnx", "base40k_30.onnx"];
+/// The two models every voice needs.
+pub const HELPERS: [&str; 2] = ["contentvec-f.onnx", "rmvpe.onnx"];
+/// The voice itself: the first of these that is there. The last is RVC's own base model, which
+/// is only good for trying the path.
+pub const VOICES: [&str; 2] = ["woman.onnx", "base40k_30.onnx"];
+
+/// Which voice file a folder has, if it has everything else too.
+pub fn voice_in(folder: &Path) -> Option<&'static str> {
+    let complete = HELPERS.iter().all(|file| folder.join(file).is_file());
+    VOICES.into_iter().find(|file| complete && folder.join(file).is_file())
+}
 
 fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
@@ -72,14 +82,17 @@ pub struct Rvc {
     pitch_in: String,
     mel: Mel,
     noise: Noise,
+    /// The voice file in use.
+    pub voice_file: &'static str,
 }
 
 impl Rvc {
     /// Loads the three models from a folder. Takes a few seconds.
     pub fn load(folder: &Path) -> Result<Rvc, String> {
-        let content = open(&folder.join(FILES[0]), Some(("audio_dynamic_axes_1", WINDOW_16K)))?;
-        let pitch = open(&folder.join(FILES[1]), Some(("time", PITCH_COLUMNS)))?;
-        let voice = open(&folder.join(FILES[2]), None)?;
+        let voice_file = voice_in(folder).ok_or("the model files are not all there")?;
+        let content = open(&folder.join(HELPERS[0]), Some(("audio_dynamic_axes_1", WINDOW_16K)))?;
+        let pitch = open(&folder.join(HELPERS[1]), Some(("time", PITCH_COLUMNS)))?;
+        let voice = open(&folder.join(voice_file), None)?;
         Ok(Rvc {
             content_in: content.inputs()[0].name().to_string(),
             pitch_in: pitch.inputs()[0].name().to_string(),
@@ -88,6 +101,7 @@ impl Rvc {
             voice,
             mel: Mel::new(),
             noise: Noise::default(),
+            voice_file,
         })
     }
 

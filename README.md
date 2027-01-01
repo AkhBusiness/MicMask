@@ -14,7 +14,7 @@ MicMask is the first app of LMS (LiveMask Series).
 
 Version 0.2.0, still being built:
 
-- AI voice, a first trial: your words in another voice, made on your own graphics card. It has no voices of its own yet and its files are not in the setup. See [ROADMAP.md](ROADMAP.md).
+- AI voice, a first trial: your words in a woman's voice, made on your own graphics card. The slider sets its pitch; a man raises it by about 12. Its files are not in the setup yet. See [ROADMAP.md](ROADMAP.md).
 - Choose your microphone.
 - Ready voices: robot, radio, monster and child.
 - Your own voice: one slider, deeper or higher.

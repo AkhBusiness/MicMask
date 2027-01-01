@@ -6,7 +6,7 @@ Everything here is planned before 1.0.0. Fixes in between raise the last number 
 |---|---|---|
 | 0.0.1 | Choose the microphone, one deeper/higher slider, on/off, hear myself, the voice reaches Discord through VB-CABLE, the delay is measured. VB-CABLE is installed by hand. | Testing |
 | 0.1.0 | Ready voices: robot, radio, monster, child. Record and Play, to hear the voice after speaking. | Testing |
-| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Building: the live path works on RVC's base model. No voices of our own yet. |
+| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Building: the live path works, and the first voice of our own, a woman's, is trained. Its files are not in the setup yet. |
 | 0.3.0 | The setup installs VB-CABLE, with its origin and donation note | Planned |
 | 0.4.0 | Saved voices | Planned |
 | 0.5.0 | Shortcut keys | Planned |
@@ -70,8 +70,21 @@ Three things the trial taught:
 - While the models load (about 9 seconds), and when they cannot run, the AI voice is silent rather than letting the real voice through.
 - The model files are not in the setup. The program looks for them in the folder named by `MICMASK_MODELS`, in a folder `models` beside itself, or in `trial/models` when run from the source folder.
 
+**The first voice of our own: "woman".** How it was made is in [voice-tools/README.md](voice-tools/README.md).
+
+- The speech: 25 minutes of a public-domain book, read by Kokoro in a blend of two of its voices (half `af_heart`, half `af_bella`). No real person's recording.
+- The training: RVC's bundle of October 2023, 527 pieces, 100 rounds, 56 minutes on the owner's card.
+- The file MicMask reads is 107 MB. In the app it takes 24 to 27 ms per piece and shows about 136 ms of delay to the cable, the same as the base model.
+- Checked without ears, on the spoken test: the words come through better than with the base model (0.88 against 0.82), the pitch is exact, and the colour of the result is nearer to the trained voice than to the speaker (2.2 dB against 4.8 dB).
+- The voice's own pitch is around 197 Hz. A man has to raise the slider by about 12 to sound natural in it.
+
 **Still open.**
 
+- The app should raise or lower the pitch into the voice's own range by itself, instead of asking the user to find it with the slider.
+- Kokoro speaks at 24 kHz, so the voice has no tones above 12 kHz. It may sound a little dull next to a real recording.
+- 100 rounds was a first guess. The voices saved after 25, 50 and 75 rounds have not been compared by ear.
+- The voice file could be half its size with half-precision numbers.
+- The folder `trial` is now about 20 GB, most of it RVC's training bundle.
 - The setup grew from 1.3 to 14.6 MB, because ONNX Runtime and DirectML are now inside it. Decide whether they should be fetched with the model files on first use instead, to keep the setup small for those who don't use the AI voice.
 - Shorter pieces (40 ms) would take about 20 ms off the delay, but leave little room when the graphics card is busy.
 - The two helper files RVC needs (ContentVec, RMVPE). RVC's own page, marked MIT, has RMVPE ready to use, and ContentVec only in a form that needs converting. The ready ContentVec file used in the trial comes from a page marked GPL-3.0. Before shipping, convert ContentVec ourselves from RVC's MIT page, or settle its license.

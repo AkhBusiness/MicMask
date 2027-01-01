@@ -19,3 +19,7 @@ Needed, not included in this version
 The AI voice, not included in this version
   It needs model files that are not part of the setup yet. Its method is RVC,
   https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI (MIT).
+  Our voices are trained from RVC's base model, which was made from the VCTK
+  recordings (CC BY 4.0, University of Edinburgh), on speech from Kokoro,
+  https://huggingface.co/hexgrad/Kokoro-82M (Apache-2.0), reading a public-domain book.
+  No real person's voice is copied.

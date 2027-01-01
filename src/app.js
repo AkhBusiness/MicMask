@@ -13,7 +13,7 @@ const text = {
   radio: 'Radio',
   monster: 'Monster',
   child: 'Child',
-  ai: 'AI voice',
+  ai: 'Woman (AI)',
   aiLoading: 'Loading the AI voice…',
   aiMissing: 'The AI voice files are not on this PC',
   aiError: 'The AI voice could not start',
