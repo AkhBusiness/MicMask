@@ -37,11 +37,35 @@ Nothing is built yet. This is only what was read.
 2. Train one RVC voice from each on the owner's graphics card, on top of RVC's MIT base model. A few hours per voice.
 3. Give them plain names (man, woman, and so on), and list Kokoro, RVC and VCTK in the licenses file.
 
+**The trial on the owner's PC (RTX 3060 Ti, through DirectML).** RVC's three models were timed from Rust, with RVC's own base voice model, which has the size and shape of any RVC voice.
+
+| Sound looked at | All three models |
+|---|---|
+| 0.2 s | 19 ms |
+| 0.6 s | 33 ms |
+| 1.1 s | 51 ms |
+
+Run at live pace for 20 seconds each, with 1.1 s of sound for the two helper models and 0.3 s for the voice model:
+
+| A new piece of sound every | Ready after | Too late |
+|---|---|---|
+| 40 ms | 28 ms, at worst 32 | never |
+| 60 ms | 28 ms, at worst 36 | never |
+
+What that means for the delay, with a piece every 60 ms: about 105 ms for RVC, about 130 ms to the owner's ears, and about 175 ms to Discord because VB-CABLE adds its 50 ms. On the processor alone the models take about 100 ms, which is too slow for a call, so a graphics card is needed.
+
+Not yet known: how it sounds with so little sound to look at, how much a game on the same graphics card slows it, and the few ms the finished live path may add. The trial lives in the folder `trial`, which is not in git (about 2 GB).
+
+Three things the trial taught:
+
+- The graphics card is only fast when every length is fixed beforehand. With open lengths one model took 100 ms instead of 5.
+- The newest PyTorch cannot convert RVC's model for any length at once, and RVC's current code no longer has its converter. Version 2.2.231006 of RVC has it, with one small mistake that the trial's script works around.
+- The sample voices of the VCClient project may only be used inside VCClient, so they are no use to us, not even for testing.
+
 **Still open.**
 
-- The two helper files RVC needs (ContentVec, RMVPE) come from MIT and Apache repos, but their license as files is not written down, and one project calls them GPL. Settle this before shipping them.
-- The files are large: 250 to 750 MB. They would be fetched on first use, not put in the setup.
-- The real delay on the owner's PC. Measure it with a small trial before building the feature.
+- The two helper files RVC needs (ContentVec, RMVPE). RVC's own page, marked MIT, has RMVPE ready to use, and ContentVec only in a form that needs converting. The ready ContentVec file used in the trial comes from a page marked GPL-3.0. Before shipping, convert ContentVec ourselves from RVC's MIT page, or settle its license.
+- The files are large: about 700 MB for the two helper files plus about 110 MB per voice. They would be fetched on first use, not put in the setup.
 - A line in the app: not for pretending to be a real person.
 
 ## Notes for later versions

@@ -4,3 +4,4 @@ target/
 src-tauri/gen/
 *.log
 mic/Cargo.lock
+trial/
