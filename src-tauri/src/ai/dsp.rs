@@ -144,10 +144,15 @@ impl Mel {
 /// The pitch model answers with 360 numbers per moment: how sure it is of each of 360 pitches,
 /// 20 cents apart. This gives the pitch in hertz, or 0 when there is no voice.
 pub fn pitch_from_answer(answer: &[f32]) -> f32 {
+    pitch_and_sureness(answer).0
+}
+
+/// The same, with how sure the model is of that pitch, from 0 to 1.
+pub fn pitch_and_sureness(answer: &[f32]) -> (f32, f32) {
     let (center, peak) =
         answer.iter().enumerate().fold((0, f32::MIN), |best, (i, v)| if *v > best.1 { (i, *v) } else { best });
     if peak <= 0.03 {
-        return 0.0;
+        return (0.0, peak.max(0.0));
     }
     // The average of the pitches around the surest one, each counted by how sure it is.
     let (mut cents, mut weight) = (0f32, 0f32);
@@ -155,7 +160,7 @@ pub fn pitch_from_answer(answer: &[f32]) -> f32 {
         cents += answer[i] * (20.0 * i as f32 + 1997.379_4);
         weight += answer[i];
     }
-    10.0 * 2f32.powf(cents / weight / 1200.0)
+    (10.0 * 2f32.powf(cents / weight / 1200.0), peak)
 }
 
 /// Brings sound from the microphone's rate down to the 16 kHz the models listen at, piece by

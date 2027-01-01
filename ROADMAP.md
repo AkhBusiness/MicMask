@@ -78,7 +78,22 @@ Three things the trial taught:
 - Checked without ears, on the spoken test: the words come through better than with the base model (0.88 against 0.82), the pitch is exact, and the colour of the result is nearer to the trained voice than to the speaker (2.2 dB against 4.8 dB).
 - The voice's own pitch is around 197 Hz.
 
-**The pitch fits itself.** Each voice file carries its own pitch (the middle of its training speech). MicMask listens for the speaker's usual pitch, from the first 0.4 seconds of voice and then over the last 20 seconds, and moves it to the voice's pitch. The slider starts at 0 for AI voices and moves the pitch from there.
+**The pitch fits itself.** Each voice file carries its own pitch (the middle of its training speech). MicMask listens for the speaker's usual pitch, from the first 0.2 seconds of voice (about one word) and then over the last 20 seconds, and moves it to the voice's pitch. The slider starts at 0 for AI voices and moves the pitch from there.
+
+It only learns from what is surely the speaker, because a microphone also hears the room:
+
+- The pitch model must be sure of the pitch (0.5 or more; speech gets 0.8 to 0.9).
+- The sound must last 0.1 seconds at one steady pitch, so clicks and beeps don't count.
+- Louder counts more. Sound more than 15 dB under the speaker's loud moments counts a hundred times less for every further 10 dB, so a film in the room gives way once the speaker talks.
+
+Checked on made-up room recordings, into the man's voice:
+
+| Recording | Before | Now |
+|---|---|---|
+| No voice: hiss, a hum at 300 Hz, key clicks | settled on 299 Hz, moved the pitch by -15.9 | learns nothing, pitch left alone |
+| Beeps of 60 ms, then a man speaks | 96 Hz | 91 Hz (the man's own is 90), found 0.4 s after he starts |
+| A film 30 dB quieter for 15 s, then a man speaks over it | 133 Hz, between the two | 91 Hz, found 0.45 s after he starts |
+| The same with the film only 15 dB quieter | 134 Hz | 94 Hz, but only after 5 s |
 
 **The second voice: "man".** Made the same way, from a blend of Kokoro's `am_michael` and `am_fenrir`: 512 pieces, 100 rounds, 65 minutes with a batch of 6, because other programs were using the card. Its own pitch is 119 Hz.
 
@@ -95,7 +110,7 @@ In the app: changing between the two voices takes about 1.5 seconds, a piece tak
 
 **Still open.**
 
-- The pitch fitting follows whatever the microphone takes for a voice. In the live test, with nobody speaking to it, it settled on about 300 Hz from the sounds of the room. Real speech corrects it within seconds, but the first words may come out at the wrong pitch. It may need to wait for louder or longer speech.
+- The pitch fitting can still be led astray by another voice that is nearly as loud as the speaker's, such as loud speakers beside the microphone. It then takes about 5 seconds of speech to find the speaker. It has not been tried with a real voice at the microphone yet.
 - Kokoro speaks at 24 kHz, so the voice has no tones above 12 kHz. It may sound a little dull next to a real recording.
 - 100 rounds was a first guess. The voices saved after 25, 50 and 75 rounds have not been compared by ear.
 - The voice file could be half its size with half-precision numbers.

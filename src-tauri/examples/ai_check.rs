@@ -100,10 +100,18 @@ fn main() -> Res<()> {
     // Through the converter, in the app's pieces.
     let mut converted: Vec<f32> = Vec::new();
     let mut took = Vec::new();
-    for piece in spoken.chunks(BLOCK_16K) {
+    let mut fitted = 0f32;
+    for (number, piece) in spoken.chunks(BLOCK_16K).enumerate() {
         let started = Instant::now();
         converter.push(piece, semitones, |sound, _, _| converted.extend_from_slice(sound))?;
         took.push(started.elapsed().as_secs_f32() * 1000.0);
+        // Say when the fitting moves, to see how soon it finds the speaker.
+        let now = converter.rvc().shift - semitones;
+        if (now - fitted).abs() >= 1.0 {
+            let at = (number + 1) * BLOCK_16K;
+            println!("  at {:.2} s the fitting moves to {now:+.1} semitones", at as f32 / 16_000.0);
+            fitted = now;
+        }
     }
     write_wav(Path::new(&args[4]), &converted, OUT_RATE)?;
     println!(

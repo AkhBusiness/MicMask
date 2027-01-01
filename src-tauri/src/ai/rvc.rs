@@ -18,7 +18,7 @@ use ort::ep;
 use ort::session::Session;
 use ort::value::Tensor;
 
-use super::dsp::{pitch_from_answer, Mel, Noise};
+use super::dsp::{pitch_and_sureness, Mel, Noise};
 
 /// The models listen at 16 kHz and the voice model speaks at 40 kHz.
 pub const OUT_RATE: u32 = 40_000;
@@ -47,34 +47,104 @@ pub fn has_helpers(folder: &Path) -> bool {
 /// Learns how high the speaker usually talks, so the pitch can be moved into the range where
 /// the chosen voice sounds like itself. A man speaking as a woman is raised, a woman speaking
 /// as a man is lowered, without anyone setting it.
+///
+/// A microphone also hears the room: a fan, keys, a film playing. Three things tell the
+/// speaker apart. The pitch model is sure of a voice, a voice lasts, and the speaker is much
+/// nearer to the microphone than anything else, so louder.
 #[derive(Default)]
 pub struct PitchFit {
-    /// The pitches heard lately, on a scale where one step is one octave.
-    heard: VecDeque<f32>,
+    /// The voice heard lately: its pitch on a scale where one step is one octave, and its
+    /// loudness in decibels.
+    heard: VecDeque<(f32, f32)>,
+    /// A stretch of voice that is still too short to trust.
+    waiting: Vec<(f32, f32)>,
+    /// How long the stretch going on now is, in moments.
+    stretch: usize,
     middle: Option<f32>,
 }
 
-impl PitchFit {
-    /// Starts fitting after 0.4 s of voice, and looks back over the last 20 s of voice.
-    const ENOUGH: usize = 40;
-    const KEEP: usize = 2000;
+/// One moment of 10 ms as the pitch model heard it.
+#[derive(Clone, Copy)]
+pub struct Moment {
+    /// The pitch in hertz, 0 without voice.
+    pub hz: f32,
+    /// The loudness in decibels, 0 being the loudest a microphone can give.
+    pub level: f32,
+    /// How sure the pitch model is, from 0 to 1.
+    pub sure: f32,
+}
 
-    /// Takes the pitch of some moments of 10 ms, in hertz. Moments without voice are 0.
-    pub fn hear(&mut self, pitches: &[f32]) {
-        let before = self.heard.len();
-        self.heard.extend(pitches.iter().filter(|hz| (50.0..800.0).contains(*hz)).map(|hz| hz.log2()));
-        if self.heard.len() == before {
-            return;
+impl PitchFit {
+    /// Starts fitting after 0.2 s of voice it trusts, which is about one word, and looks back
+    /// over the last 20 s of voice.
+    const ENOUGH: usize = 20;
+    const KEEP: usize = 2000;
+    /// Speech gets 0.8 to 0.9 from the pitch model. Noise taken for a voice gets far less.
+    const SURE: f32 = 0.5;
+    /// Nothing this faint is someone speaking into the microphone.
+    const FAINTEST: f32 = -60.0;
+    /// A voice holds its pitch for 0.1 s at least, within 3 semitones from moment to moment.
+    const STRETCH: usize = 10;
+    const STEP: f32 = 0.25;
+    /// The speaker's loud moments set the mark: the 20th loudest, so one bang doesn't. Within
+    /// 15 dB under it every moment counts in full, which covers a voice's own loud and soft
+    /// moments. Further down it counts a hundred times less for every 10 dB.
+    const MARK: usize = Self::ENOUGH;
+    const FULL: f32 = 15.0;
+
+    /// Takes some moments of 10 ms, one after the other.
+    pub fn hear(&mut self, moments: &[Moment]) {
+        let mut learned = false;
+        for moment in moments {
+            let voice =
+                (50.0..800.0).contains(&moment.hz) && moment.sure >= Self::SURE && moment.level >= Self::FAINTEST;
+            let now = (moment.hz.max(1.0).log2(), moment.level);
+            let last = self.waiting.last().or(self.heard.back()).map_or(now.0, |before| before.0);
+            if voice && (self.stretch == 0 || (now.0 - last).abs() < Self::STEP) {
+                self.stretch += 1;
+                if self.stretch < Self::STRETCH {
+                    self.waiting.push(now);
+                    continue;
+                }
+                self.heard.extend(self.waiting.drain(..));
+                self.heard.push_back(now);
+                learned = true;
+            } else {
+                // The stretch broke. What waited was too short to be a voice.
+                self.waiting.clear();
+                self.stretch = 0;
+                if voice {
+                    self.waiting.push(now);
+                    self.stretch = 1;
+                }
+            }
         }
         while self.heard.len() > Self::KEEP {
             self.heard.pop_front();
         }
-        if self.heard.len() >= Self::ENOUGH {
-            // The middle one, not the average: a few wrong readings don't move it.
-            let mut sorted: Vec<f32> = self.heard.iter().copied().collect();
-            let half = sorted.len() / 2;
-            sorted.select_nth_unstable_by(half, f32::total_cmp);
-            self.middle = Some(sorted[half]);
+        if !learned || self.heard.len() < Self::ENOUGH {
+            return;
+        }
+
+        let mut levels: Vec<f32> = self.heard.iter().map(|moment| moment.1).collect();
+        let (_, mark, _) = levels.select_nth_unstable_by(Self::MARK - 1, |a, b| b.total_cmp(a));
+        let mark = *mark;
+        // The middle pitch, not the average: a few wrong readings don't move it. Each moment
+        // counts by its loudness, so a film in the room gives way as soon as the speaker talks.
+        let mut counted: Vec<(f32, f32)> = self
+            .heard
+            .iter()
+            .map(|&(octaves, level)| (octaves, 10f32.powf((level - mark + Self::FULL).min(0.0) / 5.0)))
+            .collect();
+        counted.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let half = counted.iter().map(|moment| moment.1).sum::<f32>() / 2.0;
+        let mut so_far = 0.0;
+        for (octaves, weight) in counted {
+            so_far += weight;
+            if so_far >= half {
+                self.middle = Some(octaves);
+                break;
+            }
         }
     }
 
@@ -124,6 +194,8 @@ pub struct Rvc {
     pitch_in: String,
     mel: Mel,
     noise: Noise,
+    /// How sure the pitch model was of each pitch it last gave, from 0 to 1.
+    sure: Vec<f32>,
     /// The voice file in use.
     pub voice_file: String,
     /// The pitch where this voice sounds like itself, in hertz, when its file says so.
@@ -155,6 +227,7 @@ impl Rvc {
             voice,
             mel: Mel::new(),
             noise: Noise::default(),
+            sure: Vec::new(),
             voice_file: voice_file.to_string(),
             home,
             fit: PitchFit::default(),
@@ -185,7 +258,9 @@ impl Rvc {
         let picture = Tensor::from_array(([1usize, super::dsp::MELS, PITCH_COLUMNS], picture)).map_err(text)?;
         let out = self.pitch.run(ort::inputs![self.pitch_in.as_str() => picture]).map_err(text)?;
         let (_, answer) = out[0].try_extract_tensor::<f32>().map_err(text)?;
-        Ok(answer.chunks_exact(360).take(WINDOW_FRAMES).map(pitch_from_answer).collect())
+        let (pitches, sure) = answer.chunks_exact(360).take(WINDOW_FRAMES).map(pitch_and_sureness).unzip();
+        self.sure = sure;
+        Ok(pitches)
     }
 
     /// The newest 0.3 s of the window in the model's voice: 12000 samples at 40 kHz.
@@ -212,7 +287,13 @@ impl Rvc {
         let (lowest, highest) = (scale(50.0), scale(1100.0));
         // Learn the speaker's pitch from 60 ms that are new but already have some sound after
         // them, which makes the pitch model surer of them.
-        self.fit.hear(&pitches[WINDOW_FRAMES - 12..WINDOW_FRAMES - 6]);
+        let moments: Vec<Moment> = (WINDOW_FRAMES - 12..WINDOW_FRAMES - 6)
+            .map(|at| {
+                let power = window[at * 160..][..160].iter().map(|s| s * s).sum::<f32>() / 160.0;
+                Moment { hz: pitches[at], level: 10.0 * power.max(1e-12).log10(), sure: self.sure[at] }
+            })
+            .collect();
+        self.fit.hear(&moments);
         self.shift = semitones + self.home.map_or(0.0, |home| self.fit.shift_to(home));
         let raise = 2f32.powf(self.shift / 12.0);
         for frame in 0..FRAMES {
@@ -345,22 +426,30 @@ impl Converter {
 
 #[cfg(test)]
 mod tests {
-    use super::PitchFit;
+    use super::{Moment, PitchFit};
+
+    /// `count` moments of a clear voice at one pitch and loudness.
+    fn voice(hz: f32, level: f32, count: usize) -> Vec<Moment> {
+        vec![Moment { hz, level, sure: 0.85 }; count]
+    }
+
+    fn quiet(count: usize) -> Vec<Moment> {
+        vec![Moment { hz: 0.0, level: -90.0, sure: 0.0 }; count]
+    }
 
     #[test]
     fn fits_a_low_voice_to_a_high_one_and_back() {
         let mut fit = PitchFit::default();
         // Nothing heard yet, and silence teaches nothing: the pitch is left alone.
         assert_eq!(fit.shift_to(200.0), 0.0);
-        fit.hear(&[0.0; 50]);
+        fit.hear(&quiet(50));
         assert!(fit.usual().is_none());
 
-        // A voice around 100 Hz, with a few readings that are wrong by an octave.
-        let mut heard = vec![100.0; 60];
-        heard.extend([200.0; 5]);
-        heard.extend([95.0; 10]);
-        heard.extend([106.0; 10]);
-        fit.hear(&heard);
+        // A voice around 100 Hz, in words with gaps between them.
+        for hz in [100.0, 95.0, 106.0, 100.0, 112.0, 100.0, 90.0] {
+            fit.hear(&voice(hz, -20.0, 30));
+            fit.hear(&quiet(12));
+        }
         assert!((fit.usual().unwrap() - 100.0).abs() < 1.0);
         assert!((fit.shift_to(200.0) - 12.0).abs() < 0.2);
         assert!((fit.shift_to(50.0) + 12.0).abs() < 0.2);
@@ -369,9 +458,61 @@ mod tests {
     #[test]
     fn follows_a_new_speaker_after_a_while() {
         let mut fit = PitchFit::default();
-        fit.hear(&vec![100.0; 500]);
+        fit.hear(&voice(100.0, -20.0, 500));
         // Someone else takes the microphone. After 20 s of their voice the old one is forgotten.
-        fit.hear(&vec![220.0; 2000]);
+        fit.hear(&quiet(20));
+        fit.hear(&voice(220.0, -20.0, 2000));
         assert!((fit.usual().unwrap() - 220.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn short_and_unsure_sounds_are_not_a_voice() {
+        let mut fit = PitchFit::default();
+        // Clicks and squeaks: many of them, each shorter than 0.1 s.
+        for _ in 0..200 {
+            fit.hear(&voice(320.0, -30.0, 6));
+            fit.hear(&quiet(20));
+        }
+        assert!(fit.usual().is_none());
+        // A hum the pitch model is not sure of, and a sound too faint to be the speaker.
+        fit.hear(&vec![Moment { hz: 300.0, level: -30.0, sure: 0.2 }; 500]);
+        fit.hear(&voice(300.0, -75.0, 500));
+        assert!(fit.usual().is_none());
+        // A pitch that jumps about is not one voice either.
+        for i in 0..300 {
+            fit.hear(&voice(if i % 2 == 0 { 150.0 } else { 400.0 }, -30.0, 1));
+        }
+        assert!(fit.usual().is_none());
+    }
+
+    #[test]
+    fn the_speaker_wins_over_a_film_in_the_room() {
+        let mut fit = PitchFit::default();
+        // A film plays for a long time before the speaker says anything.
+        for _ in 0..50 {
+            fit.hear(&voice(300.0, -50.0, 40));
+            fit.hear(&quiet(10));
+        }
+        assert!((fit.usual().unwrap() - 300.0).abs() < 3.0);
+        // The speaker's first 0.3 s, 30 dB louder, are enough.
+        fit.hear(&voice(100.0, -20.0, 30));
+        assert!((fit.usual().unwrap() - 100.0).abs() < 1.0);
+        // The film goes on between the speaker's words and changes nothing.
+        for _ in 0..20 {
+            fit.hear(&quiet(10));
+            fit.hear(&voice(300.0, -50.0, 40));
+        }
+        assert!((fit.usual().unwrap() - 100.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn one_loud_laugh_does_not_move_it() {
+        let mut fit = PitchFit::default();
+        for _ in 0..10 {
+            fit.hear(&voice(100.0, -20.0, 40));
+            fit.hear(&quiet(10));
+        }
+        fit.hear(&voice(300.0, -8.0, 30));
+        assert!((fit.usual().unwrap() - 100.0).abs() < 1.0);
     }
 }
