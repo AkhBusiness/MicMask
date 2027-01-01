@@ -23,3 +23,6 @@ The AI voice, not included in this version
   recordings (CC BY 4.0, University of Edinburgh), on speech from Kokoro,
   https://huggingface.co/hexgrad/Kokoro-82M (Apache-2.0), reading a public-domain book.
   No real person's voice is copied.
+  Two helper models listen to the microphone: ContentVec,
+  https://github.com/auspicious3000/contentvec (MIT), and RMVPE, both as passed on by RVC,
+  https://huggingface.co/lj1995/VoiceConversionWebUI (MIT).

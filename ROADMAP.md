@@ -117,7 +117,7 @@ In the app: changing between the two voices takes about 1.5 seconds, a piece tak
 - The folder `trial` is now about 20 GB, most of it RVC's training bundle.
 - The setup grew from 1.3 to 14.6 MB, because ONNX Runtime and DirectML are now inside it. Decide whether they should be fetched with the model files on first use instead, to keep the setup small for those who don't use the AI voice.
 - Shorter pieces (40 ms) would take about 20 ms off the delay, but leave little room when the graphics card is busy.
-- The two helper files RVC needs (ContentVec, RMVPE). RVC's own page, marked MIT, has RMVPE ready to use, and ContentVec only in a form that needs converting. The ready ContentVec file used in the trial comes from a page marked GPL-3.0. Before shipping, convert ContentVec ourselves from RVC's MIT page, or settle its license.
+- The licenses of the two helper files are settled as far as their pages tell. Both now come from RVC's own page (Hugging Face, `lj1995/VoiceConversionWebUI`), which is marked MIT: RMVPE ready to use, and ContentVec converted by us with `voice-tools/export_contentvec.py` from the `hubert_base.pt` there. ContentVec's own page (GitHub, `auspicious3000/contentvec`) is MIT too, but names no license for the model file separately. Our file gives the same numbers as the original (alike 1.000000 on 40 windows of speech) and the same results in MicMask as the ready-made file from a GPL-marked page, which is no longer used.
 - The files are large: about 700 MB for the two helper files plus about 110 MB per voice. They would be fetched on first use, not put in the setup.
 - A line in the app: not for pretending to be a real person.
 

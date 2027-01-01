@@ -37,7 +37,7 @@ const JOIN: usize = 480;
 const SEARCH: usize = 320;
 
 /// The two models every voice needs.
-pub const HELPERS: [&str; 2] = ["contentvec-f.onnx", "rmvpe.onnx"];
+pub const HELPERS: [&str; 2] = ["contentvec.onnx", "rmvpe.onnx"];
 
 /// True when a folder has the two helper models.
 pub fn has_helpers(folder: &Path) -> bool {
@@ -216,7 +216,8 @@ fn open_voice(path: &Path) -> Result<(Session, Option<f32>), String> {
 impl Rvc {
     /// Loads the two helper models and a voice from a folder. Takes a few seconds.
     pub fn load(folder: &Path, voice_file: &str) -> Result<Rvc, String> {
-        let content = open(&folder.join(HELPERS[0]), Some(("audio_dynamic_axes_1", WINDOW_16K)))?;
+        // Our ContentVec file is made for exactly this window, so it has no open length.
+        let content = open(&folder.join(HELPERS[0]), None)?;
         let pitch = open(&folder.join(HELPERS[1]), Some(("time", PITCH_COLUMNS)))?;
         let (voice, home) = open_voice(&folder.join(voice_file))?;
         Ok(Rvc {

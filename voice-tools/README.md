@@ -13,7 +13,18 @@ No real person's voice is used. The speech comes from Kokoro, a free text-to-spe
 | `voice-<name>/text` | `pg11.txt`, "Alice's Adventures in Wonderland" | gutenberg.org (public domain) |
 | `rvc-bundle/RVC1006Nvidia` | RVC's training bundle, unpacked | Hugging Face, `lj1995/VoiceConversionWebUI`, `RVC1006Nvidia.7z` |
 | `rvc-src` | RVC's model code, version 2.2.231006: `infer/lib/infer_pack/*.py` | GitHub, `RVC-Project/Retrieval-based-Voice-Conversion-WebUI` (MIT) |
-| `models` | `contentvec-f.onnx`, `rmvpe.onnx` | see `ROADMAP.md` |
+| `models` | `rmvpe.onnx` | Hugging Face, `lj1995/VoiceConversionWebUI` (marked MIT) |
+| `models` | `contentvec.onnx` | made here, see below |
+
+## The helper file ContentVec, made once
+
+In the bundle's folder, with its own Python:
+
+```
+runtime\python.exe <path>\voice-tools\export_contentvec.py assets\hubert\hubert_base.pt <path>\trial\models\contentvec.onnx <speech at 16 kHz.wav>
+```
+
+It turns RVC's `hubert_base.pt` (ContentVec, MIT) into the file MicMask reads, 378 MB, and checks it against the original on the speech file.
 
 ## The steps
 
