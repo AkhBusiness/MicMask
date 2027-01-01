@@ -14,7 +14,7 @@ MicMask is the first app of LMS (LiveMask Series).
 
 Version 0.2.0, still being built:
 
-- AI voice, a first trial: your words in a woman's voice, made on your own graphics card. The slider sets its pitch; a man raises it by about 12. Its files are not in the setup yet. See [ROADMAP.md](ROADMAP.md).
+- AI voices, a first trial: your words in a woman's or a man's voice, made on your own graphics card. MicMask moves your pitch into the voice's own range by itself; the slider moves it further. Their files are not in the setup yet. See [ROADMAP.md](ROADMAP.md).
 - Choose your microphone.
 - Ready voices: robot, radio, monster and child.
 - Your own voice: one slider, deeper or higher.
@@ -66,7 +66,7 @@ npm run dist       build the setup file
 
 To measure the delay on your PC: `cargo run --release --example measure -- 0 -4 4` in `src-tauri`.
 
-To check the AI voice on a recording, without a microphone: `cargo run --release --example ai_check -- <models folder> <speech.wav> <out.wav>` in `src-tauri`.
+To check the AI voice on a recording, without a microphone: `cargo run --release --example ai_check -- <models folder> <voice.onnx> <speech.wav> <out.wav>` in `src-tauri`.
 
 ## Licenses
 

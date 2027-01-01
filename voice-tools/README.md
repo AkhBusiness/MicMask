@@ -1,6 +1,6 @@
 # How an AI voice is made
 
-These scripts made the first voice, "woman". Everything they download or produce goes into the folder `trial`, which is not in git.
+These scripts made the two voices, "woman" and "man". Everything they download or produce goes into the folder `trial`, which is not in git.
 
 No real person's voice is used. The speech comes from Kokoro, a free text-to-speech, in a blend of two of its voices, reading a public-domain book.
 
@@ -17,7 +17,7 @@ No real person's voice is used. The speech comes from Kokoro, a free text-to-spe
 
 ## The steps
 
-1. **Speech.** `trial\venv\Scripts\python.exe voice-tools\make_speech.py` reads 25 minutes of the book aloud. The name of the voice and the blend are at the top of the script. About 9 minutes of work.
+1. **Speech.** `trial\venv\Scripts\python.exe voice-tools\make_speech.py <name> <kokoro voice>=<share>,...` reads 25 minutes of the book aloud into `trial\voice-<name>\speech`. The woman is `af_heart=0.5,af_bella=0.5`, the man `am_michael=0.5,am_fenrir=0.5`. About 9 minutes of work.
 
 2. **Prepare.** In the bundle's folder, with its own Python (`runtime\python.exe`), and `<voice>` standing for the full path of `logs\<name>` there:
 
@@ -36,11 +36,11 @@ No real person's voice is used. The speech comes from Kokoro, a free text-to-spe
    runtime\python.exe infer/modules/train/train.py -e <name> -sr 40k -f0 1 -bs 8 -g 0 -te 100 -se 25 -pg assets/pretrained_v2/f0G40k.pth -pd assets/pretrained_v2/f0D40k.pth -l 1 -c 0 -sw 1 -v v2
    ```
 
-   100 rounds took 56 minutes on an RTX 3060 Ti. Keep `-c 0`: with `-c 1` the sound is kept in the card's memory, and on an 8 GB card that made each round four times slower. The voice ends up in `assets\weights\<name>.pth`.
+   100 rounds took 56 minutes on an RTX 3060 Ti. Keep `-c 0`: with `-c 1` the sound is kept in the card's memory, and on an 8 GB card that made each round four times slower. If it stops with "CUDA out of memory", other programs are using the card: use `-bs 6` (the man's voice was trained that way, in 65 minutes). The voice ends up in `assets\weights\<name>.pth`.
 
-4. **Convert.** `trial\venv\Scripts\python.exe voice-tools\export_voice.py <name>.pth trial\models\<name>.onnx` makes the file MicMask reads.
+4. **Convert.** `trial\venv\Scripts\python.exe voice-tools\export_voice.py <name>.pth trial\models\<name>.onnx <voice>\2b-f0nsf` makes the file MicMask reads. The last folder holds the pitch of the training speech; its middle is written into the file as the voice's own pitch, which MicMask fits the speaker to.
 
-5. **Check.** In `src-tauri`: `cargo run --release --example ai_check -- ..\trial\models <speech.wav> <out.wav> 12`. Then `voice-tools\whose_voice.py` compares the colour of the result with the speaker and with the trained voice.
+5. **Check.** In `src-tauri`: `cargo run --release --example ai_check -- ..\trial\models <name>.onnx <speech.wav> <out.wav>`. Then `voice-tools\whose_voice.py` compares the colour of the result with the speaker and with the trained voice.
 
 ## What to say about a voice made this way
 

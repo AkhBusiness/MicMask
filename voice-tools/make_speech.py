@@ -1,18 +1,23 @@
 """Reads a public-domain book aloud in a blended Kokoro voice.
 
-This is the sound the "woman" voice is trained from. No real person's recording is used: the
-voice is half of each of two Kokoro voices, so it is neither of them.
+  python make_speech.py <name> <kokoro voice>=<share>,<kokoro voice>=<share>
+  python make_speech.py woman af_heart=0.5,af_bella=0.5
+  python make_speech.py man am_michael=0.5,am_fenrir=0.5
+
+This is the sound a voice is trained from. No real person's recording is used: the voice is a
+blend of Kokoro voices, so it is none of them.
 """
 import pathlib
 import re
+import sys
 import time
 
 import soundfile as sf
 from kokoro_onnx import Kokoro
 
-NAME = "woman"
+NAME = sys.argv[1]
 MINUTES = 25
-BLEND = {"af_heart": 0.5, "af_bella": 0.5}
+BLEND = {voice: float(share) for voice, share in (part.split("=") for part in sys.argv[2].split(","))}
 
 # Everything downloaded or made lives in trial/, which is not in git: Kokoro in trial/kokoro,
 # the book in trial/voice-<name>/text, and the speech goes to trial/voice-<name>/speech.

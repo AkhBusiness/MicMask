@@ -23,7 +23,7 @@ use lms_mic::{now_100ns, Ring};
 use serde::Serialize;
 
 use dsp::To16k;
-use rvc::{voice_in, Converter, Rvc, BLOCK_16K};
+use rvc::{has_helpers, Converter, Rvc, BLOCK_16K};
 
 const OFF: u32 = 0;
 const LOADING: u32 = 1;
@@ -40,6 +40,10 @@ pub struct AiStatus {
     pub work_ms: f32,
     /// The voice file in use, once loaded.
     pub voice: String,
+    /// How many semitones the pitch is being moved to fit the voice, without the slider.
+    pub fit: f32,
+    /// The speaker's usual pitch in hertz, 0 until enough has been heard.
+    pub usual_hz: f32,
 }
 
 struct Shared {
@@ -48,6 +52,9 @@ struct Shared {
     state: AtomicU32,
     detail: Mutex<String>,
     voice: Mutex<String>,
+    voice_wanted: Mutex<String>,
+    fit: AtomicU32,
+    usual_hz: AtomicU32,
     work_ms: AtomicU32,
     semitones: AtomicU32,
     in_rate: AtomicU32,
@@ -92,6 +99,9 @@ impl Default for AiEngine {
                 state: AtomicU32::new(OFF),
                 detail: Mutex::new(String::new()),
                 voice: Mutex::new(String::new()),
+                voice_wanted: Mutex::new(String::new()),
+                fit: AtomicU32::new(0),
+                usual_hz: AtomicU32::new(0),
                 work_ms: AtomicU32::new(0),
                 semitones: AtomicU32::new(0f32.to_bits()),
                 in_rate: AtomicU32::new(0),
@@ -109,9 +119,13 @@ impl Default for AiEngine {
 }
 
 impl AiEngine {
-    /// Switches the AI voice on or off and sets its pitch. The models are loaded the first
-    /// time it is switched on.
-    pub fn set(&self, wanted: bool, semitones: f32) {
+    /// Chooses an AI voice by its file and sets the slider's pitch, or switches the AI voice
+    /// off with `None`. The models are loaded the first time one is chosen.
+    pub fn set(&self, voice_file: Option<&str>, semitones: f32) {
+        let wanted = voice_file.is_some();
+        if let Some(file) = voice_file {
+            *self.shared.voice_wanted.lock().unwrap() = file.to_string();
+        }
         self.shared.semitones.store(semitones.to_bits(), Relaxed);
         self.shared.wanted.store(wanted, Relaxed);
         if wanted {
@@ -139,6 +153,8 @@ impl AiEngine {
             state,
             detail: self.shared.detail.lock().unwrap().clone(),
             work_ms: f32::from_bits(self.shared.work_ms.load(Relaxed)),
+            fit: f32::from_bits(self.shared.fit.load(Relaxed)),
+            usual_hz: f32::from_bits(self.shared.usual_hz.load(Relaxed)),
             voice: self.shared.voice.lock().unwrap().clone(),
         }
     }
@@ -189,7 +205,7 @@ impl Drop for AiEngine {
 /// Where the model files are: the folder named in `MICMASK_MODELS`, a folder `models` next to
 /// the program, or, when run from the source folder, `trial/models`.
 pub fn models_folder() -> Option<PathBuf> {
-    let complete = |folder: &PathBuf| voice_in(folder).is_some();
+    let complete = |folder: &PathBuf| has_helpers(folder);
     let mut places = Vec::new();
     if let Some(named) = std::env::var_os("MICMASK_MODELS") {
         places.push(PathBuf::from(named));
@@ -209,7 +225,10 @@ fn run(shared: Arc<Shared>) {
         shared.state.store(state, Relaxed);
     };
     let mut loaded: Option<Converter> = None;
+    let mut folder = PathBuf::new();
     let mut failed = false;
+    // A voice that could not be opened. It is not tried again until another is chosen.
+    let mut bad_voice: Option<String> = None;
     let mut down: Option<To16k> = None;
     let mut rate = 0;
     let mut taken = 0u64;
@@ -219,6 +238,7 @@ fn run(shared: Arc<Shared>) {
         if !shared.wanted.load(Relaxed) {
             // Idle. The models stay loaded, so switching back is instant.
             failed = false;
+            bad_voice = None;
             if shared.state.load(Relaxed) != OFF {
                 set(OFF, String::new());
             }
@@ -237,14 +257,16 @@ fn run(shared: Arc<Shared>) {
                 continue;
             }
             set(LOADING, String::new());
-            match models_folder() {
+            let voice = shared.voice_wanted.lock().unwrap().clone();
+            match models_folder().filter(|found| found.join(&voice).is_file()) {
                 None => {
                     failed = true;
                     set(MISSING, String::new());
                 }
-                Some(folder) => match Rvc::load(&folder) {
+                Some(found) => match Rvc::load(&found, &voice) {
                     Ok(rvc) => {
-                        *shared.voice.lock().unwrap() = rvc.voice_file.to_string();
+                        *shared.voice.lock().unwrap() = voice;
+                        folder = found;
                         loaded = Some(Converter::new(rvc));
                     }
                     Err(error) => {
@@ -258,6 +280,31 @@ fn run(shared: Arc<Shared>) {
             continue;
         }
         let converter = loaded.as_mut().unwrap();
+
+        // Another voice was chosen: only its own file is loaded, the helpers stay.
+        let voice = shared.voice_wanted.lock().unwrap().clone();
+        if converter.rvc().voice_file != voice {
+            if bad_voice.as_deref() != Some(voice.as_str()) {
+                set(LOADING, String::new());
+                let opened = match folder.join(&voice).is_file() {
+                    true => converter.rvc().set_voice(&folder, &voice),
+                    false => Err(String::new()),
+                };
+                match opened {
+                    Ok(()) => {
+                        converter.reset();
+                        *shared.voice.lock().unwrap() = voice;
+                    }
+                    Err(error) => {
+                        set(if error.is_empty() { MISSING } else { ERROR }, error);
+                        bad_voice = Some(voice);
+                    }
+                }
+            }
+            shared.input.pop_all(|s| taken += s.len() as u64);
+            thread::sleep(Duration::from_millis(20));
+            continue;
+        }
         if shared.state.load(Relaxed) != READY {
             set(READY, String::new());
         }
@@ -313,6 +360,9 @@ fn run(shared: Arc<Shared>) {
         if pieces > 0 {
             let each = started.elapsed().as_secs_f32() * 1000.0 / pieces as f32;
             shared.work_ms.store(each.to_bits(), Relaxed);
+            let rvc = converter.rvc();
+            shared.fit.store((rvc.shift - semitones).to_bits(), Relaxed);
+            shared.usual_hz.store(rvc.fit.usual().unwrap_or(0.0).to_bits(), Relaxed);
         }
         if let Err(error) = result {
             // Stay failed until the AI voice is switched off and on again.

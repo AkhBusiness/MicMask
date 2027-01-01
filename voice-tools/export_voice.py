@@ -1,12 +1,17 @@
 """Turns a voice trained with RVC (the small file from assets/weights) into the ONNX file MicMask reads.
 
-  python export_voice.py <voice.pth> <out.onnx>
+  python export_voice.py <voice.pth> <out.onnx> <folder with the pitch of the training speech>
+
+The last is `logs/<name>/2b-f0nsf` in RVC's folder. From it the script works out the pitch the
+voice is at home at, and notes it in the file, so MicMask can move a speaker's pitch there.
 
 The file is made for pieces of 30 frames (0.3 s), which is what the app's live path uses.
 """
 import pathlib
 import sys
 
+import numpy
+import onnx
 import torch
 
 # RVC's model code (its version 2.2.231006) is expected in trial/rvc-src.
@@ -68,4 +73,11 @@ torch.onnx.export(
     opset_version=18,
     external_data=False,
 )
-print("written:", out, round(out.stat().st_size / 1e6, 1), "MB")
+# The pitch in the middle of all the moments of the training speech that have a voice.
+heard = numpy.concatenate([numpy.load(file) for file in pathlib.Path(sys.argv[3]).glob("*.npy")])
+home = float(numpy.median(heard[heard > 0]))
+model = onnx.load(str(out))
+note = model.metadata_props.add()
+note.key, note.value = "micmask.pitch", f"{home:.1f}"
+onnx.save(model, str(out))
+print("written:", out, round(out.stat().st_size / 1e6, 1), "MB, at home at", round(home), "Hz")

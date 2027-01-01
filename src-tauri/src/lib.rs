@@ -25,9 +25,9 @@ fn set_microphone(app: State<'_, App>, id: Option<String>) {
     app.engine.set_microphone(id);
 }
 
-/// `voice` is "own", "robot", "radio", "monster", "child" or "ai". `semitones` is the slider,
-/// -12 (deepest) to 12 (highest), and only counts for "own" and "ai". When off, the voice passes
-/// unchanged.
+/// `voice` is "own", "robot", "radio", "monster", "child", "woman" or "man". `semitones` is the
+/// slider, -12 (deepest) to 12 (highest). It counts for "own" and for the two AI voices, where it
+/// moves the pitch away from the one fitted to the voice. When off, the voice passes unchanged.
 #[tauri::command]
 fn set_voice(app: State<'_, App>, on: bool, voice: String, semitones: f32) {
     app.choice.set(on, Kind::from_name(&voice), semitones);

@@ -13,7 +13,8 @@ const text = {
   radio: 'Radio',
   monster: 'Monster',
   child: 'Child',
-  ai: 'Woman (AI)',
+  woman: 'Woman (AI)',
+  man: 'Man (AI)',
   aiLoading: 'Loading the AI voice…',
   aiMissing: 'The AI voice files are not on this PC',
   aiError: 'The AI voice could not start',
@@ -43,10 +44,22 @@ for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('ari
 
 const chosenVoice = () => document.querySelector('input[name=voice]:checked').value
 
+const isAi = (voice) => voice === 'woman' || voice === 'man'
+
+// The slider means two things: how far to move your own voice, or how far to move an AI voice
+// from the pitch MicMask fitted to it. Each keeps its own setting.
+const sliderFor = { own: $('pitch').value, ai: '0' }
+let sliderUse = 'own'
+
 function sendVoice() {
   const voice = chosenVoice()
-  // The slider sets the pitch of your own voice and of the AI voice.
-  $('own').hidden = voice !== 'own' && voice !== 'ai'
+  const use = isAi(voice) ? 'ai' : 'own'
+  if (use !== sliderUse && (isAi(voice) || voice === 'own')) {
+    sliderFor[sliderUse] = $('pitch').value
+    $('pitch').value = sliderFor[use]
+    sliderUse = use
+  }
+  $('own').hidden = voice !== 'own' && !isAi(voice)
   return invoke('set_voice', { on: $('on').checked, voice, semitones: Number($('pitch').value) })
 }
 
@@ -117,7 +130,7 @@ async function showStatus() {
   else if (s.cable.state === 'missing') [message, mood] = [text.noCable, 'bad']
   else if (s.cable.state === 'error') [message, mood] = [text.cableError, 'bad']
   if ($('hear').checked && s.monitor.state === 'error' && s.mic.state !== 'error') [message, mood] = [speakerError(s.monitor.detail), 'bad']
-  if ($('on').checked && chosenVoice() === 'ai' && s.mic.state !== 'error') {
+  if ($('on').checked && isAi(chosenVoice()) && s.mic.state !== 'error') {
     if (s.ai.state === 'loading') [message, mood] = [text.aiLoading, '']
     else if (s.ai.state === 'missing') [message, mood] = [text.aiMissing, 'bad']
     else if (s.ai.state === 'error') [message, mood] = [text.aiError, 'bad']

@@ -6,7 +6,7 @@ Everything here is planned before 1.0.0. Fixes in between raise the last number 
 |---|---|---|
 | 0.0.1 | Choose the microphone, one deeper/higher slider, on/off, hear myself, the voice reaches Discord through VB-CABLE, the delay is measured. VB-CABLE is installed by hand. | Testing |
 | 0.1.0 | Ready voices: robot, radio, monster, child. Record and Play, to hear the voice after speaking. | Testing |
-| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Building: the live path works, and the first voice of our own, a woman's, is trained. Its files are not in the setup yet. |
+| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Building: the live path works, two voices of our own are trained (woman, man), and the pitch is fitted by itself. Their files are not in the setup yet. |
 | 0.3.0 | The setup installs VB-CABLE, with its origin and donation note | Planned |
 | 0.4.0 | Saved voices | Planned |
 | 0.5.0 | Shortcut keys | Planned |
@@ -76,11 +76,26 @@ Three things the trial taught:
 - The training: RVC's bundle of October 2023, 527 pieces, 100 rounds, 56 minutes on the owner's card.
 - The file MicMask reads is 107 MB. In the app it takes 24 to 27 ms per piece and shows about 136 ms of delay to the cable, the same as the base model.
 - Checked without ears, on the spoken test: the words come through better than with the base model (0.88 against 0.82), the pitch is exact, and the colour of the result is nearer to the trained voice than to the speaker (2.2 dB against 4.8 dB).
-- The voice's own pitch is around 197 Hz. A man has to raise the slider by about 12 to sound natural in it.
+- The voice's own pitch is around 197 Hz.
+
+**The pitch fits itself.** Each voice file carries its own pitch (the middle of its training speech). MicMask listens for the speaker's usual pitch, from the first 0.4 seconds of voice and then over the last 20 seconds, and moves it to the voice's pitch. The slider starts at 0 for AI voices and moves the pitch from there.
+
+**The second voice: "man".** Made the same way, from a blend of Kokoro's `am_michael` and `am_fenrir`: 512 pieces, 100 rounds, 65 minutes with a batch of 6, because other programs were using the card. Its own pitch is 119 Hz.
+
+Checked without ears, on two spoken tests (Windows' own man's and woman's voices):
+
+| Into | From | Pitch moved by itself | Came out at | Same words | Colour: from the trained voice / from the speaker |
+|---|---|---|---|---|---|
+| man (119 Hz) | man, 90 Hz | +4.8 | 117 Hz | 0.88 | 2.2 dB / 2.7 dB |
+| man (119 Hz) | woman, 178 Hz | -7.0 | 117 Hz | 0.90 | 2.0 dB / 4.2 dB |
+| woman (197 Hz) | man, 90 Hz | +13.5 | 194 Hz | 0.88 | not measured |
+| woman (197 Hz) | woman, 178 Hz | +1.8 | 195 Hz | 0.89 | 1.9 dB / 4.0 dB |
+
+In the app: changing between the two voices takes about 1.5 seconds, a piece takes 24 to 27 ms, and the delay to the cable is 130 to 144 ms for both.
 
 **Still open.**
 
-- The app should raise or lower the pitch into the voice's own range by itself, instead of asking the user to find it with the slider.
+- The pitch fitting follows whatever the microphone takes for a voice. In the live test, with nobody speaking to it, it settled on about 300 Hz from the sounds of the room. Real speech corrects it within seconds, but the first words may come out at the wrong pitch. It may need to wait for louder or longer speech.
 - Kokoro speaks at 24 kHz, so the voice has no tones above 12 kHz. It may sound a little dull next to a real recording.
 - 100 rounds was a first guess. The voices saved after 25, 50 and 75 rounds have not been compared by ear.
 - The voice file could be half its size with half-precision numbers.

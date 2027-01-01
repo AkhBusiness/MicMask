@@ -9,6 +9,7 @@
 //! The first two look at the last 1.1 seconds, because they need to hear around a sound to
 //! understand it. The voice model only makes the newest 0.3 seconds, which is much less work.
 
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -37,14 +38,55 @@ const SEARCH: usize = 320;
 
 /// The two models every voice needs.
 pub const HELPERS: [&str; 2] = ["contentvec-f.onnx", "rmvpe.onnx"];
-/// The voice itself: the first of these that is there. The last is RVC's own base model, which
-/// is only good for trying the path.
-pub const VOICES: [&str; 2] = ["woman.onnx", "base40k_30.onnx"];
 
-/// Which voice file a folder has, if it has everything else too.
-pub fn voice_in(folder: &Path) -> Option<&'static str> {
-    let complete = HELPERS.iter().all(|file| folder.join(file).is_file());
-    VOICES.into_iter().find(|file| complete && folder.join(file).is_file())
+/// True when a folder has the two helper models.
+pub fn has_helpers(folder: &Path) -> bool {
+    HELPERS.iter().all(|file| folder.join(file).is_file())
+}
+
+/// Learns how high the speaker usually talks, so the pitch can be moved into the range where
+/// the chosen voice sounds like itself. A man speaking as a woman is raised, a woman speaking
+/// as a man is lowered, without anyone setting it.
+#[derive(Default)]
+pub struct PitchFit {
+    /// The pitches heard lately, on a scale where one step is one octave.
+    heard: VecDeque<f32>,
+    middle: Option<f32>,
+}
+
+impl PitchFit {
+    /// Starts fitting after 0.4 s of voice, and looks back over the last 20 s of voice.
+    const ENOUGH: usize = 40;
+    const KEEP: usize = 2000;
+
+    /// Takes the pitch of some moments of 10 ms, in hertz. Moments without voice are 0.
+    pub fn hear(&mut self, pitches: &[f32]) {
+        let before = self.heard.len();
+        self.heard.extend(pitches.iter().filter(|hz| (50.0..800.0).contains(*hz)).map(|hz| hz.log2()));
+        if self.heard.len() == before {
+            return;
+        }
+        while self.heard.len() > Self::KEEP {
+            self.heard.pop_front();
+        }
+        if self.heard.len() >= Self::ENOUGH {
+            // The middle one, not the average: a few wrong readings don't move it.
+            let mut sorted: Vec<f32> = self.heard.iter().copied().collect();
+            let half = sorted.len() / 2;
+            sorted.select_nth_unstable_by(half, f32::total_cmp);
+            self.middle = Some(sorted[half]);
+        }
+    }
+
+    /// The speaker's usual pitch in hertz, once enough has been heard.
+    pub fn usual(&self) -> Option<f32> {
+        self.middle.map(|octaves| 2f32.powf(octaves))
+    }
+
+    /// How many semitones to move the speaker so that their usual pitch lands on `home`.
+    pub fn shift_to(&self, home: f32) -> f32 {
+        self.middle.map_or(0.0, |octaves| 12.0 * (home.log2() - octaves))
+    }
 }
 
 fn text(error: impl std::fmt::Display) -> String {
@@ -83,16 +125,28 @@ pub struct Rvc {
     mel: Mel,
     noise: Noise,
     /// The voice file in use.
-    pub voice_file: &'static str,
+    pub voice_file: String,
+    /// The pitch where this voice sounds like itself, in hertz, when its file says so.
+    pub home: Option<f32>,
+    /// What has been learned about the speaker's own pitch.
+    pub fit: PitchFit,
+    /// The semitones the pitch was moved by in the last piece, fitting and slider together.
+    pub shift: f32,
+}
+
+/// Opens a voice file and reads the pitch it is at home at, which `export_voice.py` notes in it.
+fn open_voice(path: &Path) -> Result<(Session, Option<f32>), String> {
+    let voice = open(path, None)?;
+    let home = voice.metadata().ok().and_then(|notes| notes.custom("micmask.pitch")).and_then(|hz| hz.parse().ok());
+    Ok((voice, home))
 }
 
 impl Rvc {
-    /// Loads the three models from a folder. Takes a few seconds.
-    pub fn load(folder: &Path) -> Result<Rvc, String> {
-        let voice_file = voice_in(folder).ok_or("the model files are not all there")?;
+    /// Loads the two helper models and a voice from a folder. Takes a few seconds.
+    pub fn load(folder: &Path, voice_file: &str) -> Result<Rvc, String> {
         let content = open(&folder.join(HELPERS[0]), Some(("audio_dynamic_axes_1", WINDOW_16K)))?;
         let pitch = open(&folder.join(HELPERS[1]), Some(("time", PITCH_COLUMNS)))?;
-        let voice = open(&folder.join(voice_file), None)?;
+        let (voice, home) = open_voice(&folder.join(voice_file))?;
         Ok(Rvc {
             content_in: content.inputs()[0].name().to_string(),
             pitch_in: pitch.inputs()[0].name().to_string(),
@@ -101,8 +155,20 @@ impl Rvc {
             voice,
             mel: Mel::new(),
             noise: Noise::default(),
-            voice_file,
+            voice_file: voice_file.to_string(),
+            home,
+            fit: PitchFit::default(),
+            shift: 0.0,
         })
+    }
+
+    /// Changes to another voice. The helper models and what is known of the speaker stay.
+    pub fn set_voice(&mut self, folder: &Path, voice_file: &str) -> Result<(), String> {
+        let (voice, home) = open_voice(&folder.join(voice_file))?;
+        self.voice = voice;
+        self.home = home;
+        self.voice_file = voice_file.to_string();
+        Ok(())
     }
 
     /// What is said in a window of 1.105 s: 55 steps of 768 numbers.
@@ -123,7 +189,7 @@ impl Rvc {
     }
 
     /// The newest 0.3 s of the window in the model's voice: 12000 samples at 40 kHz.
-    /// `semitones` raises or lowers the pitch.
+    /// The pitch is first fitted to the voice, then raised or lowered by `semitones`.
     pub fn convert(&mut self, window: &[f32], semitones: f32) -> Result<Vec<f32>, String> {
         if window.len() != WINDOW_16K {
             return Err(format!("the window must be {WINDOW_16K} samples, not {}", window.len()));
@@ -144,7 +210,11 @@ impl Rvc {
         // hearing, between 50 and 1100 Hz.
         let scale = |hz: f32| 1127.0 * (1.0 + hz / 700.0).ln();
         let (lowest, highest) = (scale(50.0), scale(1100.0));
-        let raise = 2f32.powf(semitones / 12.0);
+        // Learn the speaker's pitch from 60 ms that are new but already have some sound after
+        // them, which makes the pitch model surer of them.
+        self.fit.hear(&pitches[WINDOW_FRAMES - 12..WINDOW_FRAMES - 6]);
+        self.shift = semitones + self.home.map_or(0.0, |home| self.fit.shift_to(home));
+        let raise = 2f32.powf(self.shift / 12.0);
         for frame in 0..FRAMES {
             let at = WINDOW_FRAMES - FRAMES + frame;
             let step = (at / 2).min(step_count - 1);
@@ -270,5 +340,38 @@ impl Converter {
             emit(&piece, rest.len(), held_back);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PitchFit;
+
+    #[test]
+    fn fits_a_low_voice_to_a_high_one_and_back() {
+        let mut fit = PitchFit::default();
+        // Nothing heard yet, and silence teaches nothing: the pitch is left alone.
+        assert_eq!(fit.shift_to(200.0), 0.0);
+        fit.hear(&[0.0; 50]);
+        assert!(fit.usual().is_none());
+
+        // A voice around 100 Hz, with a few readings that are wrong by an octave.
+        let mut heard = vec![100.0; 60];
+        heard.extend([200.0; 5]);
+        heard.extend([95.0; 10]);
+        heard.extend([106.0; 10]);
+        fit.hear(&heard);
+        assert!((fit.usual().unwrap() - 100.0).abs() < 1.0);
+        assert!((fit.shift_to(200.0) - 12.0).abs() < 0.2);
+        assert!((fit.shift_to(50.0) + 12.0).abs() < 0.2);
+    }
+
+    #[test]
+    fn follows_a_new_speaker_after_a_while() {
+        let mut fit = PitchFit::default();
+        fit.hear(&vec![100.0; 500]);
+        // Someone else takes the microphone. After 20 s of their voice the old one is forgotten.
+        fit.hear(&vec![220.0; 2000]);
+        assert!((fit.usual().unwrap() - 220.0).abs() < 1.0);
     }
 }

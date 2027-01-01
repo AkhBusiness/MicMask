@@ -1,6 +1,6 @@
 //! Checks the AI voice on a recording, without a microphone or ears.
 //!
-//!   cargo run --release --example ai_check -- <models folder> <speech.wav> <out.wav> [semitones]
+//!   cargo run --release --example ai_check -- <models folder> <voice.onnx> <speech.wav> <out.wav> [semitones]
 //!
 //! The recording (16 kHz, one channel, 16 bit) goes through the same converter the app uses, in
 //! the same pieces of 60 ms. Then the models themselves are asked about the result:
@@ -86,16 +86,16 @@ fn alike(a: &[f32], b: &[f32]) -> f32 {
 
 fn main() -> Res<()> {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() < 4 {
-        return Err("use: ai_check <models folder> <speech.wav> <out.wav> [semitones]".into());
+    if args.len() < 5 {
+        return Err("use: ai_check <models folder> <voice.onnx> <speech.wav> <out.wav> [semitones]".into());
     }
-    let semitones: f32 = args.get(4).map(|s| s.parse()).transpose()?.unwrap_or(0.0);
-    let spoken = read_wav(Path::new(&args[2]))?;
+    let semitones: f32 = args.get(5).map(|s| s.parse()).transpose()?.unwrap_or(0.0);
+    let spoken = read_wav(Path::new(&args[3]))?;
     println!("recording: {:.1} s, level {:.3}", spoken.len() as f32 / 16_000.0, level(&spoken));
 
     let loading = Instant::now();
-    let mut converter = Converter::new(Rvc::load(Path::new(&args[1]))?);
-    println!("models loaded in {:.1} s", loading.elapsed().as_secs_f32());
+    let mut converter = Converter::new(Rvc::load(Path::new(&args[1]), &args[2])?);
+    println!("models loaded in {:.1} s; the voice is at home at {:?} Hz", loading.elapsed().as_secs_f32(), converter.rvc().home);
 
     // Through the converter, in the app's pieces.
     let mut converted: Vec<f32> = Vec::new();
@@ -105,7 +105,12 @@ fn main() -> Res<()> {
         converter.push(piece, semitones, |sound, _, _| converted.extend_from_slice(sound))?;
         took.push(started.elapsed().as_secs_f32() * 1000.0);
     }
-    write_wav(Path::new(&args[3]), &converted, OUT_RATE)?;
+    write_wav(Path::new(&args[4]), &converted, OUT_RATE)?;
+    println!(
+        "fitting: the speaker is usually at {:.0} Hz, so the pitch is moved by {:+.1} semitones, and {semitones:+.1} from the slider",
+        converter.rvc().fit.usual().unwrap_or(0.0),
+        converter.rvc().shift - semitones
+    );
     let warm = took.split_off(took.len().min(5));
     let slowest = warm.iter().copied().fold(0f32, f32::max);
     println!("pieces: {}, each takes {:.1} ms, the slowest {:.1} ms", warm.len(), middle(warm), slowest);
@@ -155,7 +160,7 @@ fn main() -> Res<()> {
     let (voiced_in, voiced_out) = (pitch_in.len(), pitch_out.len());
     let (hz_in, hz_out) = (middle(pitch_in), middle(pitch_out));
     println!(
-        "pitch: {hz_in:.0} Hz in ({voiced_in} moments with voice), {hz_out:.0} Hz out ({voiced_out}), {:+.1} semitones, wanted {semitones:+.1}",
+        "pitch: {hz_in:.0} Hz in ({voiced_in} moments with voice), {hz_out:.0} Hz out ({voiced_out}), {:+.1} semitones",
         12.0 * (hz_out / hz_in.max(1.0)).log2()
     );
 

@@ -23,12 +23,14 @@ pub enum Kind {
     Radio = 2,
     Monster = 3,
     Child = 4,
-    /// The AI voice. The slider sets its pitch.
-    Ai = 5,
+    /// The AI voices. The pitch is fitted to them by itself, and the slider moves it from there.
+    Woman = 5,
+    Man = 6,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [Kind::Plain, Kind::Robot, Kind::Radio, Kind::Monster, Kind::Child, Kind::Ai];
+    pub const ALL: [Kind; 7] =
+        [Kind::Plain, Kind::Robot, Kind::Radio, Kind::Monster, Kind::Child, Kind::Woman, Kind::Man];
 
     /// The name the window uses. Anything unknown is the plain voice.
     pub fn from_name(name: &str) -> Kind {
@@ -37,7 +39,8 @@ impl Kind {
             "radio" => Kind::Radio,
             "monster" => Kind::Monster,
             "child" => Kind::Child,
-            "ai" => Kind::Ai,
+            "woman" => Kind::Woman,
+            "man" => Kind::Man,
             _ => Kind::Plain,
         }
     }
@@ -46,11 +49,20 @@ impl Kind {
         Kind::ALL.into_iter().find(|kind| *kind as u32 == number).unwrap_or(Kind::Plain)
     }
 
+    /// The model file of an AI voice. The other voices have none.
+    pub fn ai_file(self) -> Option<&'static str> {
+        match self {
+            Kind::Woman => Some("woman.onnx"),
+            Kind::Man => Some("man.onnx"),
+            _ => None,
+        }
+    }
+
     /// The pitch a ready voice always uses, in semitones. The plain voice and the AI voice
     /// follow the slider.
     pub fn semitones(self) -> Option<f32> {
         match self {
-            Kind::Plain | Kind::Ai => None,
+            Kind::Plain | Kind::Woman | Kind::Man => None,
             Kind::Robot | Kind::Radio => Some(0.0),
             Kind::Monster => Some(-7.0),
             Kind::Child => Some(7.0),
@@ -83,10 +95,10 @@ impl Choice {
         let kind = if on { kind } else { Kind::Plain };
         let slider = if on && slider.is_finite() { slider.clamp(-12.0, 12.0) } else { 0.0 };
         // The AI voice changes the pitch itself, so the plain pitch stays at normal for it.
-        let semitones = if kind == Kind::Ai { 0.0 } else { kind.semitones().unwrap_or(slider) };
+        let semitones = if kind.ai_file().is_some() { 0.0 } else { kind.semitones().unwrap_or(slider) };
         self.ratio.store(2f32.powf(semitones / 12.0).to_bits(), Relaxed);
         self.kind.store(kind as u32, Relaxed);
-        self.ai.set(kind == Kind::Ai, slider);
+        self.ai.set(kind.ai_file(), slider);
     }
 
     pub fn ai_status(&self) -> AiStatus {
@@ -135,14 +147,14 @@ impl Voice for MaskVoice {
     fn write(&mut self, input: &[f32]) {
         self.written += input.len() as u64;
         self.pitch.write(input);
-        if self.kind.load(Relaxed) == Kind::Ai as u32 {
+        if Kind::from_number(self.kind.load(Relaxed)).ai_file().is_some() {
             self.ai.feed(self.tap.id, input);
         }
     }
 
     fn read(&mut self, out: &mut [f32]) {
         let kind = Kind::from_number(self.kind.load(Relaxed));
-        if kind == Kind::Ai {
+        if kind.ai_file().is_some() {
             self.on_ai = true;
             if self.ai.ready() {
                 let from_ai = &mut self.from_ai;
@@ -249,7 +261,7 @@ impl Color {
         // The robot's metal ring: a very short echo, 8 ms.
         self.echo = if kind == Kind::Robot { vec![0.0; (rate * 0.008) as usize] } else { Vec::new() };
         self.filters = match kind {
-            Kind::Plain | Kind::Robot | Kind::Ai => vec![],
+            Kind::Plain | Kind::Robot | Kind::Woman | Kind::Man => vec![],
             // A small speaker: no deep and no bright tones. The last filter softens the crackle.
             Kind::Radio => vec![
                 Filter::high_pass(rate, 350.0),
@@ -268,7 +280,7 @@ impl Color {
             self.start(kind);
         }
         match kind {
-            Kind::Plain | Kind::Ai => {}
+            Kind::Plain | Kind::Woman | Kind::Man => {}
             Kind::Robot => {
                 // Multiplying by a steady 70 Hz hum takes the melody out of the voice.
                 let step = 70.0 / self.rate;
