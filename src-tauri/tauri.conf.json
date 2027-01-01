@@ -5,7 +5,7 @@
   "build": { "frontendDist": "../src" },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "MicMask", "width": 460, "height": 360, "minWidth": 400, "minHeight": 340 }],
+    "windows": [{ "create": false, "title": "MicMask", "width": 460, "height": 400, "minWidth": 400, "minHeight": 380 }],
     "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost" }
   },
   "bundle": {

@@ -22,7 +22,16 @@ const text = {
   cableError: 'CABLE Input could not be opened',
   micError: 'The microphone is not available',
   hearError: 'Your speakers could not be opened',
-  delay: (ms) => `Delay ${ms} ms`
+  cableIsSpeakers: 'Windows plays into the cable. Choose your own speakers in Windows.',
+  delay: (ms) => `Delay ${ms} ms`,
+  record: 'Record',
+  play: 'Play',
+  stop: 'Stop',
+  recording: (s) => `Recording ${s} s`,
+  recorded: (s) => `A test of ${s} s`,
+  playing: (at, all) => `Playing ${at} of ${all} s`,
+  recordFirst: 'Record a test first',
+  noTape: 'Record a test, then play it to hear your voice'
 }
 
 for (const el of document.querySelectorAll('[data-text]')) el.textContent = text[el.dataset.text]
@@ -53,11 +62,42 @@ $('hear').addEventListener('change', () => invoke('set_hear', { on: $('hear').ch
 $('mic').addEventListener('change', () => invoke('set_microphone', { id: $('mic').value }))
 $('mic').addEventListener('pointerdown', listMicrophones)
 
+const speakerError = (detail) => (detail.includes('virtual cable') ? text.cableIsSpeakers : text.hearError)
+
+// The test recorder: record the changed voice, then play it back.
+let tapeState = 'empty'
+let tapeHint = ''
+$('record').addEventListener('click', () => {
+  tapeHint = ''
+  invoke('record', { on: tapeState !== 'recording' })
+})
+$('play').addEventListener('click', () => {
+  tapeHint = tapeState === 'empty' ? text.recordFirst : ''
+  invoke('play', { on: tapeState !== 'playing' })
+})
+
+function showTape(tape) {
+  tapeState = tape.state
+  const seconds = Math.round(tape.seconds)
+  $('record').textContent = tape.state === 'recording' ? text.stop : text.record
+  $('record').className = tape.state === 'recording' ? 'busy' : ''
+  $('play').textContent = tape.state === 'playing' ? text.stop : text.play
+  $('play').className = tape.state === 'playing' ? 'busy' : ''
+  let message = text.noTape
+  if (tape.state === 'recording') message = text.recording(seconds)
+  else if (tape.state === 'playing') message = text.playing(Math.round(tape.position), seconds)
+  else if (tape.state === 'error') message = speakerError(tape.detail)
+  else if (tape.state === 'ready') message = text.recorded(seconds)
+  else if (tapeHint) message = tapeHint
+  $('tape').textContent = message
+}
+
 let shownLevel = 0
 
 async function showStatus() {
   const s = await invoke('status').catch(() => null)
   if (!s) return
+  showTape(s.tape)
 
   // The bar covers the loudest 60 decibels, and falls back slowly so it can be read.
   const now = s.level > 0 ? Math.max(0, 1 + (20 * Math.log10(s.level)) / 60) : 0
@@ -72,7 +112,7 @@ async function showStatus() {
   else if (s.cable.state === 'running') [message, mood] = [text.sending, 'good']
   else if (s.cable.state === 'missing') [message, mood] = [text.noCable, 'bad']
   else if (s.cable.state === 'error') [message, mood] = [text.cableError, 'bad']
-  if ($('hear').checked && s.monitor.state === 'error' && s.mic.state !== 'error') [message, mood] = [text.hearError, 'bad']
+  if ($('hear').checked && s.monitor.state === 'error' && s.mic.state !== 'error') [message, mood] = [speakerError(s.monitor.detail), 'bad']
   $('state').textContent = message
   $('state').className = mood
 

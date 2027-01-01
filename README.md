@@ -18,7 +18,8 @@ Version 0.1.0:
 - Ready voices: robot, radio, monster and child.
 - Your own voice: one slider, deeper or higher.
 - On and off. When off, your normal voice passes through.
-- Hear myself: listen to the changed voice. Use headphones, or it echoes.
+- Hear myself: listen to the changed voice live. Use headphones, or it echoes.
+- Record and Play: record up to 30 seconds of the changed voice and play it back. The recording stays in memory and is never saved.
 - Shows the delay in milliseconds.
 
 The next versions are in [ROADMAP.md](ROADMAP.md).

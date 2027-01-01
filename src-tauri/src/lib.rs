@@ -34,6 +34,18 @@ fn set_hear(app: State<'_, App>, on: bool) {
     app.engine.set_monitor(on);
 }
 
+/// Starts or stops the test recording. It stays in memory and is never saved.
+#[tauri::command]
+fn record(app: State<'_, App>, on: bool) {
+    app.engine.set_recording(on);
+}
+
+/// Plays the test recording on the speakers, or stops it.
+#[tauri::command]
+fn play(app: State<'_, App>, on: bool) {
+    app.engine.set_playing(on);
+}
+
 #[tauri::command]
 fn status(app: State<'_, App>) -> Status {
     app.engine.status()
@@ -45,7 +57,14 @@ pub fn run() {
     let engine = Engine::new(Arc::new(move |_| Box::new(for_voices.voice()) as Box<dyn Voice>));
     tauri::Builder::default()
         .manage(App { engine, choice })
-        .invoke_handler(tauri::generate_handler![microphones, set_microphone, set_voice, set_hear, status])
+        .setup(|app| {
+            // A test opens the window without taking the keyboard away from whoever uses the PC.
+            let quiet = std::env::var_os("MICMASK_TEST").is_some();
+            let config = &app.config().app.windows[0];
+            tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.focused(!quiet).build()?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![microphones, set_microphone, set_voice, set_hear, record, play, status])
         .run(tauri::generate_context!())
         .expect("MicMask could not start");
 }

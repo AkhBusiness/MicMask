@@ -60,3 +60,22 @@ pub fn find_cable(enumerator: &DeviceEnumerator) -> WasapiRes<Option<Device>> {
     }
     Ok(None)
 }
+
+/// The speakers for "hear myself" and for playing the test recording: the default ones of Windows.
+/// Never the cable, or the call would hear it twice.
+pub fn find_speakers(enumerator: &DeviceEnumerator) -> Result<Device, Box<dyn std::error::Error>> {
+    // For testing on a PC whose default speakers are the cable: part of another device's name.
+    if let Ok(wanted) = std::env::var("LMS_MIC_TEST_SPEAKERS") {
+        for device in &enumerator.get_device_collection(Direction::Render)? {
+            let Ok(device) = device else { continue };
+            if device.get_friendlyname().unwrap_or_default().contains(&wanted) {
+                return Ok(device);
+            }
+        }
+    }
+    let device = enumerator.get_default_device(Direction::Render)?;
+    if is_virtual_cable(&device) {
+        return Err("The default speakers are the virtual cable".into());
+    }
+    Ok(device)
+}
