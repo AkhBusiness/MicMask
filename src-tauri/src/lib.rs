@@ -1,9 +1,12 @@
+pub mod ai;
 pub mod pitch;
 pub mod voices;
 
 use std::sync::Arc;
 
+use ai::AiStatus;
 use lms_mic::{Engine, MicInfo, Status, Voice};
+use serde::Serialize;
 use tauri::State;
 use voices::{Choice, Kind};
 
@@ -22,8 +25,9 @@ fn set_microphone(app: State<'_, App>, id: Option<String>) {
     app.engine.set_microphone(id);
 }
 
-/// `voice` is "own", "robot", "radio", "monster" or "child". `semitones` is the slider, -12
-/// (deepest) to 12 (highest), and only counts for "own". When off, the voice passes unchanged.
+/// `voice` is "own", "robot", "radio", "monster", "child" or "ai". `semitones` is the slider,
+/// -12 (deepest) to 12 (highest), and only counts for "own" and "ai". When off, the voice passes
+/// unchanged.
 #[tauri::command]
 fn set_voice(app: State<'_, App>, on: bool, voice: String, semitones: f32) {
     app.choice.set(on, Kind::from_name(&voice), semitones);
@@ -46,9 +50,17 @@ fn play(app: State<'_, App>, on: bool) {
     app.engine.set_playing(on);
 }
 
+/// What the window shows: the sound path, and the AI voice.
+#[derive(Serialize)]
+struct Everything {
+    #[serde(flatten)]
+    sound: Status,
+    ai: AiStatus,
+}
+
 #[tauri::command]
-fn status(app: State<'_, App>) -> Status {
-    app.engine.status()
+fn status(app: State<'_, App>) -> Everything {
+    Everything { sound: app.engine.status(), ai: app.choice.ai_status() }
 }
 
 pub fn run() {

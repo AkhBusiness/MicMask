@@ -2,6 +2,8 @@
 //!
 //! Each is the deeper/higher voice from `pitch`, followed by a "color" that works on one sample
 //! at a time, so a ready voice adds no delay of its own.
+//!
+//! The AI voice is different: it comes from the worker in `ai`, in pieces, and is slower.
 
 use std::f32::consts::TAU;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -9,6 +11,8 @@ use std::sync::Arc;
 
 use lms_mic::Voice;
 
+use crate::ai::rvc::OUT_RATE;
+use crate::ai::{AiEngine, AiStatus, Tap};
 use crate::pitch::PitchVoice;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,10 +23,12 @@ pub enum Kind {
     Radio = 2,
     Monster = 3,
     Child = 4,
+    /// The AI voice. The slider sets its pitch.
+    Ai = 5,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Plain, Kind::Robot, Kind::Radio, Kind::Monster, Kind::Child];
+    pub const ALL: [Kind; 6] = [Kind::Plain, Kind::Robot, Kind::Radio, Kind::Monster, Kind::Child, Kind::Ai];
 
     /// The name the window uses. Anything unknown is the plain voice.
     pub fn from_name(name: &str) -> Kind {
@@ -31,6 +37,7 @@ impl Kind {
             "radio" => Kind::Radio,
             "monster" => Kind::Monster,
             "child" => Kind::Child,
+            "ai" => Kind::Ai,
             _ => Kind::Plain,
         }
     }
@@ -39,10 +46,11 @@ impl Kind {
         Kind::ALL.into_iter().find(|kind| *kind as u32 == number).unwrap_or(Kind::Plain)
     }
 
-    /// The pitch a ready voice always uses, in semitones. The plain voice follows the slider.
+    /// The pitch a ready voice always uses, in semitones. The plain voice and the AI voice
+    /// follow the slider.
     pub fn semitones(self) -> Option<f32> {
         match self {
-            Kind::Plain => None,
+            Kind::Plain | Kind::Ai => None,
             Kind::Robot | Kind::Radio => Some(0.0),
             Kind::Monster => Some(-7.0),
             Kind::Child => Some(7.0),
@@ -55,6 +63,7 @@ impl Kind {
 pub struct Choice {
     ratio: Arc<AtomicU32>,
     kind: Arc<AtomicU32>,
+    ai: Arc<AiEngine>,
 }
 
 impl Default for Choice {
@@ -62,6 +71,7 @@ impl Default for Choice {
         Choice {
             ratio: Arc::new(AtomicU32::new(1f32.to_bits())),
             kind: Arc::new(AtomicU32::new(Kind::Plain as u32)),
+            ai: Arc::new(AiEngine::default()),
         }
     }
 }
@@ -72,9 +82,15 @@ impl Choice {
     pub fn set(&self, on: bool, kind: Kind, slider: f32) {
         let kind = if on { kind } else { Kind::Plain };
         let slider = if on && slider.is_finite() { slider.clamp(-12.0, 12.0) } else { 0.0 };
-        let semitones = kind.semitones().unwrap_or(slider);
+        // The AI voice changes the pitch itself, so the plain pitch stays at normal for it.
+        let semitones = if kind == Kind::Ai { 0.0 } else { kind.semitones().unwrap_or(slider) };
         self.ratio.store(2f32.powf(semitones / 12.0).to_bits(), Relaxed);
         self.kind.store(kind as u32, Relaxed);
+        self.ai.set(kind == Kind::Ai, slider);
+    }
+
+    pub fn ai_status(&self) -> AiStatus {
+        self.ai.status()
     }
 
     /// A voice for one output that follows this choice.
@@ -83,6 +99,12 @@ impl Choice {
             pitch: PitchVoice::new(self.ratio.clone(), 1.0),
             kind: self.kind.clone(),
             color: Color::new(48_000.0),
+            tap: self.ai.listen(),
+            ai: self.ai.clone(),
+            from_ai: PitchVoice::new(Arc::new(AtomicU32::new(1f32.to_bits())), 1.0),
+            in_rate: 48_000.0,
+            written: 0,
+            on_ai: false,
         }
     }
 }
@@ -91,25 +113,65 @@ pub struct MaskVoice {
     pitch: PitchVoice,
     kind: Arc<AtomicU32>,
     color: Color,
+    ai: Arc<AiEngine>,
+    tap: Tap,
+    /// Brings the AI voice's 40 kHz to the output's rate, and rides out its arriving in pieces.
+    from_ai: PitchVoice,
+    in_rate: f64,
+    written: u64,
+    on_ai: bool,
 }
 
 impl Voice for MaskVoice {
     fn configure(&mut self, in_rate: f64, out_rate: f64) {
         self.pitch.configure(in_rate, out_rate);
+        self.from_ai.configure(OUT_RATE as f64, out_rate);
         self.color = Color::new(out_rate as f32);
+        self.in_rate = in_rate;
+        self.written = 0;
+        self.ai.set_in_rate(in_rate as u32);
     }
 
     fn write(&mut self, input: &[f32]) {
+        self.written += input.len() as u64;
         self.pitch.write(input);
+        if self.kind.load(Relaxed) == Kind::Ai as u32 {
+            self.ai.feed(self.tap.id, input);
+        }
     }
 
     fn read(&mut self, out: &mut [f32]) {
+        let kind = Kind::from_number(self.kind.load(Relaxed));
+        if kind == Kind::Ai {
+            self.on_ai = true;
+            if self.ai.ready() {
+                let from_ai = &mut self.from_ai;
+                self.tap.ring.pop_all(|sound| from_ai.write(sound));
+                self.from_ai.read(out);
+            } else {
+                // Still loading, or it cannot run. Say nothing rather than let the real voice out.
+                self.tap.ring.pop_all(|_| {});
+                out.fill(0.0);
+            }
+            return;
+        }
+        if self.on_ai {
+            self.on_ai = false;
+            self.tap.ring.pop_all(|_| {});
+        }
         self.pitch.read(out);
-        self.color.apply(Kind::from_number(self.kind.load(Relaxed)), out);
+        self.color.apply(kind, out);
     }
 
     fn read_position(&self) -> f64 {
-        self.pitch.read_position()
+        if self.on_ai {
+            // The AI voice is this far behind the microphone: the age of its newest sound,
+            // plus what of it is still waiting to be played.
+            let behind = self.ai.age() + self.from_ai.waiting() / OUT_RATE as f64;
+            self.written as f64 - behind * self.in_rate
+        } else {
+            self.pitch.read_position()
+        }
     }
 }
 
@@ -187,7 +249,7 @@ impl Color {
         // The robot's metal ring: a very short echo, 8 ms.
         self.echo = if kind == Kind::Robot { vec![0.0; (rate * 0.008) as usize] } else { Vec::new() };
         self.filters = match kind {
-            Kind::Plain | Kind::Robot => vec![],
+            Kind::Plain | Kind::Robot | Kind::Ai => vec![],
             // A small speaker: no deep and no bright tones. The last filter softens the crackle.
             Kind::Radio => vec![
                 Filter::high_pass(rate, 350.0),
@@ -206,7 +268,7 @@ impl Color {
             self.start(kind);
         }
         match kind {
-            Kind::Plain => {}
+            Kind::Plain | Kind::Ai => {}
             Kind::Robot => {
                 // Multiplying by a steady 70 Hz hum takes the melody out of the voice.
                 let step = 70.0 / self.rate;

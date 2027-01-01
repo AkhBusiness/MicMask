@@ -14,4 +14,5 @@ mod stream;
 
 pub use clock::now_100ns;
 pub use devices::{list_microphones, MicInfo};
+pub use ring::Ring;
 pub use engine::{Engine, Output, Status, StreamStatus, TapeStatus, Voice, VoiceFactory};

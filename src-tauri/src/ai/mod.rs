@@ -1,0 +1,316 @@
+//! The AI voice, live.
+//!
+//! One worker thread runs RVC for the whole app. The outputs (the cable, "hear myself", the
+//! test recording) all listen to the same converted sound, so the graphics card does the work
+//! once however many of them are on.
+//!
+//! ```text
+//! microphone ─ one output's voice feeds it in ─ worker: 16 kHz ─ RVC ─ 40 kHz ─┬─ cable's voice
+//!                                                                              ├─ speakers' voice
+//!                                                                              └─ recording's voice
+//! ```
+
+pub mod dsp;
+pub mod rvc;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use lms_mic::{now_100ns, Ring};
+use serde::Serialize;
+
+use dsp::To16k;
+use rvc::{Converter, Rvc, BLOCK_16K, FILES};
+
+const OFF: u32 = 0;
+const LOADING: u32 = 1;
+const READY: u32 = 2;
+const MISSING: u32 = 3;
+const ERROR: u32 = 4;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AiStatus {
+    /// "off", "loading", "ready", "missing" (the model files are not on this PC) or "error".
+    pub state: &'static str,
+    pub detail: String,
+    /// How long the models take for one piece of 60 ms.
+    pub work_ms: f32,
+}
+
+struct Shared {
+    stop: AtomicBool,
+    wanted: AtomicBool,
+    state: AtomicU32,
+    detail: Mutex<String>,
+    work_ms: AtomicU32,
+    semitones: AtomicU32,
+    in_rate: AtomicU32,
+    /// Microphone sound on its way to the worker.
+    input: Ring,
+    /// Which voice feeds the worker, and when it last did. All voices get the same sound, so
+    /// only one of them may pass it on.
+    feeder: AtomicU64,
+    feeder_seen: AtomicI64,
+    next_id: AtomicU64,
+    listeners: Mutex<Vec<(u64, Arc<Ring>)>>,
+    /// When the last piece came out, and how old its newest sound was then, in 100 ns.
+    emit_time: AtomicI64,
+    emit_age: AtomicI64,
+}
+
+/// One voice's line to the converted sound. Dropping it hangs up.
+pub struct Tap {
+    pub id: u64,
+    /// Converted sound at 40 kHz.
+    pub ring: Arc<Ring>,
+    shared: Arc<Shared>,
+}
+
+impl Drop for Tap {
+    fn drop(&mut self) {
+        self.shared.listeners.lock().unwrap().retain(|(id, _)| *id != self.id);
+    }
+}
+
+pub struct AiEngine {
+    shared: Arc<Shared>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Default for AiEngine {
+    fn default() -> AiEngine {
+        AiEngine {
+            shared: Arc::new(Shared {
+                stop: AtomicBool::new(false),
+                wanted: AtomicBool::new(false),
+                state: AtomicU32::new(OFF),
+                detail: Mutex::new(String::new()),
+                work_ms: AtomicU32::new(0),
+                semitones: AtomicU32::new(0f32.to_bits()),
+                in_rate: AtomicU32::new(0),
+                input: Ring::new(96_000 * 2),
+                feeder: AtomicU64::new(0),
+                feeder_seen: AtomicI64::new(0),
+                next_id: AtomicU64::new(1),
+                listeners: Mutex::new(Vec::new()),
+                emit_time: AtomicI64::new(0),
+                emit_age: AtomicI64::new(0),
+            }),
+            worker: Mutex::new(None),
+        }
+    }
+}
+
+impl AiEngine {
+    /// Switches the AI voice on or off and sets its pitch. The models are loaded the first
+    /// time it is switched on.
+    pub fn set(&self, wanted: bool, semitones: f32) {
+        self.shared.semitones.store(semitones.to_bits(), Relaxed);
+        self.shared.wanted.store(wanted, Relaxed);
+        if wanted {
+            let mut worker = self.worker.lock().unwrap();
+            if worker.is_none() {
+                let shared = self.shared.clone();
+                *worker = thread::Builder::new().name("micmask ai".into()).spawn(move || run(shared)).ok();
+            }
+        }
+    }
+
+    pub fn ready(&self) -> bool {
+        self.shared.state.load(Relaxed) == READY
+    }
+
+    pub fn status(&self) -> AiStatus {
+        let state = match self.shared.state.load(Relaxed) {
+            LOADING => "loading",
+            READY => "ready",
+            MISSING => "missing",
+            ERROR => "error",
+            _ => "off",
+        };
+        AiStatus {
+            state,
+            detail: self.shared.detail.lock().unwrap().clone(),
+            work_ms: f32::from_bits(self.shared.work_ms.load(Relaxed)),
+        }
+    }
+
+    pub fn set_in_rate(&self, rate: u32) {
+        self.shared.in_rate.store(rate, Relaxed);
+    }
+
+    /// A line for one voice to listen on.
+    pub fn listen(&self) -> Tap {
+        let id = self.shared.next_id.fetch_add(1, Relaxed);
+        let ring = Arc::new(Ring::new(rvc::OUT_RATE as usize));
+        self.shared.listeners.lock().unwrap().push((id, ring.clone()));
+        Tap { id, ring, shared: self.shared.clone() }
+    }
+
+    /// Microphone sound from a voice. Only one voice's sound is passed on; another takes over
+    /// when that one has been quiet for a tenth of a second.
+    pub fn feed(&self, id: u64, sound: &[f32]) {
+        let now = now_100ns();
+        if self.shared.feeder.load(Relaxed) != id {
+            if now - self.shared.feeder_seen.load(Relaxed) < 1_000_000 {
+                return;
+            }
+            self.shared.feeder.store(id, Relaxed);
+        }
+        self.shared.feeder_seen.store(now, Relaxed);
+        self.shared.input.push(sound, now);
+    }
+
+    /// How old the newest converted sound is right now, in seconds: the time since it was
+    /// handed to this engine.
+    pub fn age(&self) -> f64 {
+        let since = now_100ns() - self.shared.emit_time.load(Relaxed);
+        (self.shared.emit_age.load(Relaxed) + since) as f64 / 1e7
+    }
+}
+
+impl Drop for AiEngine {
+    fn drop(&mut self) {
+        self.shared.stop.store(true, Relaxed);
+        if let Some(worker) = self.worker.lock().unwrap().take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+/// Where the model files are: the folder named in `MICMASK_MODELS`, a folder `models` next to
+/// the program, or, when run from the source folder, `trial/models`.
+pub fn models_folder() -> Option<PathBuf> {
+    let complete = |folder: &PathBuf| FILES.iter().all(|file| folder.join(file).is_file());
+    let mut places = Vec::new();
+    if let Some(named) = std::env::var_os("MICMASK_MODELS") {
+        places.push(PathBuf::from(named));
+    }
+    if let Ok(program) = std::env::current_exe() {
+        if let Some(folder) = program.parent() {
+            places.push(folder.join("models"));
+        }
+        places.extend(program.ancestors().skip(1).take(6).map(|folder| folder.join("trial").join("models")));
+    }
+    places.into_iter().find(complete)
+}
+
+fn run(shared: Arc<Shared>) {
+    let set = |state: u32, detail: String| {
+        *shared.detail.lock().unwrap() = detail;
+        shared.state.store(state, Relaxed);
+    };
+    let mut loaded: Option<Converter> = None;
+    let mut failed = false;
+    let mut down: Option<To16k> = None;
+    let mut rate = 0;
+    let mut taken = 0u64;
+    let mut sound = Vec::new();
+
+    while !shared.stop.load(Relaxed) {
+        if !shared.wanted.load(Relaxed) {
+            // Idle. The models stay loaded, so switching back is instant.
+            failed = false;
+            if shared.state.load(Relaxed) != OFF {
+                set(OFF, String::new());
+            }
+            shared.input.pop_all(|s| taken += s.len() as u64);
+            if let Some(converter) = &mut loaded {
+                converter.reset();
+            }
+            down = None;
+            thread::sleep(Duration::from_millis(20));
+            continue;
+        }
+
+        if loaded.is_none() {
+            if failed {
+                thread::sleep(Duration::from_millis(50));
+                continue;
+            }
+            set(LOADING, String::new());
+            match models_folder() {
+                None => {
+                    failed = true;
+                    set(MISSING, String::new());
+                }
+                Some(folder) => match Rvc::load(&folder) {
+                    Ok(rvc) => loaded = Some(Converter::new(rvc)),
+                    Err(error) => {
+                        failed = true;
+                        set(ERROR, error);
+                    }
+                },
+            }
+            // What was said while loading is old by now.
+            shared.input.pop_all(|s| taken += s.len() as u64);
+            continue;
+        }
+        let converter = loaded.as_mut().unwrap();
+        if shared.state.load(Relaxed) != READY {
+            set(READY, String::new());
+        }
+
+        let in_rate = shared.in_rate.load(Relaxed);
+        if in_rate == 0 {
+            thread::sleep(Duration::from_millis(5));
+            continue;
+        }
+        if in_rate != rate || down.is_none() {
+            rate = in_rate;
+            down = Some(To16k::new(rate));
+            converter.reset();
+        }
+        let down = down.as_mut().unwrap();
+
+        sound.clear();
+        shared.input.pop_all(|s| {
+            taken += s.len() as u64;
+            down.push(s, &mut sound);
+        });
+        if sound.is_empty() {
+            thread::sleep(Duration::from_millis(2));
+            continue;
+        }
+        // When the newest sample of this batch reached the engine.
+        let (fed, fed_time) = shared.input.stamp();
+        let batch_end = fed_time - ((fed.saturating_sub(taken)) as f64 / rate as f64 * 1e7) as i64;
+
+        // Too far behind (the graphics card was busy): skip the oldest sound instead of
+        // getting later and later.
+        let mut batch = &sound[..];
+        if batch.len() > 4 * BLOCK_16K {
+            let skip = batch.len() - 2 * BLOCK_16K;
+            converter.skip(&batch[..skip]);
+            batch = &batch[skip..];
+        }
+
+        let semitones = f32::from_bits(shared.semitones.load(Relaxed));
+        let lag = down.lag();
+        let started = Instant::now();
+        let mut pieces = 0;
+        let result = converter.push(batch, semitones, |piece, waiting, held_back| {
+            pieces += 1;
+            for (_, ring) in shared.listeners.lock().unwrap().iter() {
+                ring.push(piece, 0);
+            }
+            let now = now_100ns();
+            let age = (now - batch_end) as f64 / 1e7 + waiting as f64 / 16_000.0 + held_back as f64 + lag;
+            shared.emit_age.store((age * 1e7) as i64, Relaxed);
+            shared.emit_time.store(now, Relaxed);
+        });
+        if pieces > 0 {
+            let each = started.elapsed().as_secs_f32() * 1000.0 / pieces as f32;
+            shared.work_ms.store(each.to_bits(), Relaxed);
+        }
+        if let Err(error) = result {
+            // Stay failed until the AI voice is switched off and on again.
+            failed = true;
+            loaded = None;
+            set(ERROR, error);
+        }
+    }
+}

@@ -6,7 +6,7 @@ Everything here is planned before 1.0.0. Fixes in between raise the last number 
 |---|---|---|
 | 0.0.1 | Choose the microphone, one deeper/higher slider, on/off, hear myself, the voice reaches Discord through VB-CABLE, the delay is measured. VB-CABLE is installed by hand. | Testing |
 | 0.1.0 | Ready voices: robot, radio, monster, child. Record and Play, to hear the voice after speaking. | Testing |
-| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Planned |
+| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Building: the live path works on RVC's base model. No voices of our own yet. |
 | 0.3.0 | The setup installs VB-CABLE, with its origin and donation note | Planned |
 | 0.4.0 | Saved voices | Planned |
 | 0.5.0 | Shortcut keys | Planned |
@@ -62,8 +62,18 @@ Three things the trial taught:
 - The newest PyTorch cannot convert RVC's model for any length at once, and RVC's current code no longer has its converter. Version 2.2.231006 of RVC has it, with one small mistake that the trial's script works around.
 - The sample voices of the VCClient project may only be used inside VCClient, so they are no use to us, not even for testing.
 
+**The live path, built into the app.** The "AI voice" choice runs RVC live on RVC's base model. The slider sets its pitch.
+
+- One worker runs the models for the cable, "hear myself" and the test recording together, so the graphics card works once.
+- A piece of 60 ms takes 24 to 25 ms on the owner's card. The app shows a delay of about 138 ms to the cable, so about 190 ms to Discord with VB-CABLE's 50 ms.
+- Checked without ears: a spoken recording (Windows' own text-to-speech) went through the same converter. The pitch came out right at 0, +5 and -5 semitones, and the model that hears what is said found the same words in the result (0.82, against 0.15 for different words).
+- While the models load (about 9 seconds), and when they cannot run, the AI voice is silent rather than letting the real voice through.
+- The model files are not in the setup. The program looks for them in the folder named by `MICMASK_MODELS`, in a folder `models` beside itself, or in `trial/models` when run from the source folder.
+
 **Still open.**
 
+- The setup grew from 1.3 to 14.6 MB, because ONNX Runtime and DirectML are now inside it. Decide whether they should be fetched with the model files on first use instead, to keep the setup small for those who don't use the AI voice.
+- Shorter pieces (40 ms) would take about 20 ms off the delay, but leave little room when the graphics card is busy.
 - The two helper files RVC needs (ContentVec, RMVPE). RVC's own page, marked MIT, has RMVPE ready to use, and ContentVec only in a form that needs converting. The ready ContentVec file used in the trial comes from a page marked GPL-3.0. Before shipping, convert ContentVec ourselves from RVC's MIT page, or settle its license.
 - The files are large: about 700 MB for the two helper files plus about 110 MB per voice. They would be fetched on first use, not put in the setup.
 - A line in the app: not for pretending to be a real person.

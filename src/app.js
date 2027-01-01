@@ -13,6 +13,10 @@ const text = {
   radio: 'Radio',
   monster: 'Monster',
   child: 'Child',
+  ai: 'AI voice',
+  aiLoading: 'Loading the AI voice…',
+  aiMissing: 'The AI voice files are not on this PC',
+  aiError: 'The AI voice could not start',
   deeper: 'Deeper',
   normal: 'Normal',
   higher: 'Higher',
@@ -41,8 +45,8 @@ const chosenVoice = () => document.querySelector('input[name=voice]:checked').va
 
 function sendVoice() {
   const voice = chosenVoice()
-  // The slider belongs to the first voice only.
-  $('own').hidden = voice !== 'own'
+  // The slider sets the pitch of your own voice and of the AI voice.
+  $('own').hidden = voice !== 'own' && voice !== 'ai'
   return invoke('set_voice', { on: $('on').checked, voice, semitones: Number($('pitch').value) })
 }
 
@@ -113,6 +117,11 @@ async function showStatus() {
   else if (s.cable.state === 'missing') [message, mood] = [text.noCable, 'bad']
   else if (s.cable.state === 'error') [message, mood] = [text.cableError, 'bad']
   if ($('hear').checked && s.monitor.state === 'error' && s.mic.state !== 'error') [message, mood] = [speakerError(s.monitor.detail), 'bad']
+  if ($('on').checked && chosenVoice() === 'ai' && s.mic.state !== 'error') {
+    if (s.ai.state === 'loading') [message, mood] = [text.aiLoading, '']
+    else if (s.ai.state === 'missing') [message, mood] = [text.aiMissing, 'bad']
+    else if (s.ai.state === 'error') [message, mood] = [text.aiError, 'bad']
+  }
   $('state').textContent = message
   $('state').className = mood
 

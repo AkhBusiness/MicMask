@@ -12,8 +12,9 @@ MicMask is the first app of LMS (LiveMask Series).
 
 ## What it does
 
-Version 0.1.0:
+Version 0.2.0, still being built:
 
+- AI voice, a first trial: your words in another voice, made on your own graphics card. It has no voices of its own yet and its files are not in the setup. See [ROADMAP.md](ROADMAP.md).
 - Choose your microphone.
 - Ready voices: robot, radio, monster and child.
 - Your own voice: one slider, deeper or higher.
@@ -49,6 +50,7 @@ Measured on the PC it was built on, with a USB microphone:
 |---|---|
 | To your own ears ("Hear myself") | about 35 ms |
 | To Discord (out of "CABLE Output") | about 85 ms |
+| To Discord with the AI voice | about 190 ms |
 
 About 35 ms is MicMask and Windows handing over the microphone's sound. The other 50 ms is inside VB-CABLE at its default setting. People in a call start to notice at about 150 ms. The ready voices add no delay of their own.
 
@@ -63,6 +65,8 @@ npm run dist       build the setup file
 ```
 
 To measure the delay on your PC: `cargo run --release --example measure -- 0 -4 4` in `src-tauri`.
+
+To check the AI voice on a recording, without a microphone: `cargo run --release --example ai_check -- <models folder> <speech.wav> <out.wav>` in `src-tauri`.
 
 ## Licenses
 

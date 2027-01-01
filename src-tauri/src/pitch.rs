@@ -100,6 +100,11 @@ impl PitchVoice {
         }
     }
 
+    /// How much sound is waiting to be played, in input samples.
+    pub fn waiting(&self) -> f64 {
+        self.written as f64 - self.pos
+    }
+
     fn at(&self, index: i64) -> f32 {
         self.history[index as u64 as usize & self.mask]
     }
