@@ -8,6 +8,11 @@ const text = {
   microphone: 'Microphone',
   level: 'Microphone level',
   voice: 'Voice',
+  own: 'Deeper / Higher',
+  robot: 'Robot',
+  radio: 'Radio',
+  monster: 'Monster',
+  child: 'Child',
   deeper: 'Deeper',
   normal: 'Normal',
   higher: 'Higher',
@@ -23,7 +28,14 @@ const text = {
 for (const el of document.querySelectorAll('[data-text]')) el.textContent = text[el.dataset.text]
 for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', text[el.dataset.label])
 
-const sendVoice = () => invoke('set_voice', { on: $('on').checked, semitones: Number($('pitch').value) })
+const chosenVoice = () => document.querySelector('input[name=voice]:checked').value
+
+function sendVoice() {
+  const voice = chosenVoice()
+  // The slider belongs to the first voice only.
+  $('own').hidden = voice !== 'own'
+  return invoke('set_voice', { on: $('on').checked, voice, semitones: Number($('pitch').value) })
+}
 
 async function listMicrophones() {
   const select = $('mic')
@@ -36,6 +48,7 @@ async function listMicrophones() {
 
 $('on').addEventListener('change', sendVoice)
 $('pitch').addEventListener('input', sendVoice)
+for (const choice of document.querySelectorAll('input[name=voice]')) choice.addEventListener('change', sendVoice)
 $('hear').addEventListener('change', () => invoke('set_hear', { on: $('hear').checked }))
 $('mic').addEventListener('change', () => invoke('set_microphone', { id: $('mic').value }))
 $('mic').addEventListener('pointerdown', listMicrophones)

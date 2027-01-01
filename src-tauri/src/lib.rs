@@ -1,16 +1,15 @@
 pub mod pitch;
+pub mod voices;
 
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Arc;
 
 use lms_mic::{Engine, MicInfo, Status, Voice};
-use pitch::PitchVoice;
 use tauri::State;
+use voices::{Choice, Kind};
 
 struct App {
     engine: Engine,
-    /// The pitch factor both voices read, as the bits of an `f32`.
-    ratio: Arc<AtomicU32>,
+    choice: Choice,
 }
 
 #[tauri::command]
@@ -23,11 +22,11 @@ fn set_microphone(app: State<'_, App>, id: Option<String>) {
     app.engine.set_microphone(id);
 }
 
-/// `semitones` is -12 (deepest) to 12 (highest). When off, the voice passes unchanged.
+/// `voice` is "own", "robot", "radio", "monster" or "child". `semitones` is the slider, -12
+/// (deepest) to 12 (highest), and only counts for "own". When off, the voice passes unchanged.
 #[tauri::command]
-fn set_voice(app: State<'_, App>, on: bool, semitones: f32) {
-    let semitones = if on && semitones.is_finite() { semitones.clamp(-12.0, 12.0) } else { 0.0 };
-    app.ratio.store(2f32.powf(semitones / 12.0).to_bits(), Relaxed);
+fn set_voice(app: State<'_, App>, on: bool, voice: String, semitones: f32) {
+    app.choice.set(on, Kind::from_name(&voice), semitones);
 }
 
 #[tauri::command]
@@ -41,13 +40,11 @@ fn status(app: State<'_, App>) -> Status {
 }
 
 pub fn run() {
-    let ratio = Arc::new(AtomicU32::new(1f32.to_bits()));
-    let for_voices = ratio.clone();
-    let engine = Engine::new(Arc::new(move |_| {
-        Box::new(PitchVoice::new(for_voices.clone(), 1.0)) as Box<dyn Voice>
-    }));
+    let choice = Choice::default();
+    let for_voices = choice.clone();
+    let engine = Engine::new(Arc::new(move |_| Box::new(for_voices.voice()) as Box<dyn Voice>));
     tauri::Builder::default()
-        .manage(App { engine, ratio })
+        .manage(App { engine, choice })
         .invoke_handler(tauri::generate_handler![microphones, set_microphone, set_voice, set_hear, status])
         .run(tauri::generate_context!())
         .expect("MicMask could not start");

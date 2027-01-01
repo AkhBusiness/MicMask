@@ -16,9 +16,19 @@
     <p class="label" data-text="level"></p>
     <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="meter"><div id="level"></div></div>
 
-    <label class="label" for="pitch" data-text="voice"></label>
-    <input type="range" id="pitch" min="-12" max="12" step="1" value="-4">
-    <div class="ends"><span data-text="deeper"></span><span data-text="normal"></span><span data-text="higher"></span></div>
+    <p class="label" id="voice-label" data-text="voice"></p>
+    <div class="voices" role="radiogroup" aria-labelledby="voice-label">
+      <label class="chip"><input type="radio" name="voice" value="own" checked><span data-text="own"></span></label>
+      <label class="chip"><input type="radio" name="voice" value="robot"><span data-text="robot"></span></label>
+      <label class="chip"><input type="radio" name="voice" value="radio"><span data-text="radio"></span></label>
+      <label class="chip"><input type="radio" name="voice" value="monster"><span data-text="monster"></span></label>
+      <label class="chip"><input type="radio" name="voice" value="child"><span data-text="child"></span></label>
+    </div>
+
+    <div id="own">
+      <input type="range" id="pitch" min="-12" max="12" step="1" value="-4" data-label="own">
+      <div class="ends"><span data-text="deeper"></span><span data-text="normal"></span><span data-text="higher"></span></div>
+    </div>
   </main>
 
   <footer class="status">

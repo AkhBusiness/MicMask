@@ -87,6 +87,21 @@ main { flex: 1; padding: 16px 14px 8px; }
 .meter { height: 8px; margin-bottom: 20px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .meter div { height: 100%; width: 0; background: var(--good); }
 
+.voices { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.chip { cursor: pointer; }
+.chip input { position: absolute; opacity: 0; width: 0; height: 0; }
+.chip span {
+  display: block;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  white-space: nowrap;
+}
+.chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .chip input:checked + span { color: #14141a; } }
+.chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+#own[hidden] { display: none; }
+
 input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
 .ends { display: flex; justify-content: space-between; margin-top: 4px; color: var(--soft); font-size: 13px; }
 

@@ -1,6 +1,6 @@
 {
   "name": "micmask",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Change your voice live, on Windows",
   "private": true,
   "scripts": {

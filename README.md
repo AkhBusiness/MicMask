@@ -12,10 +12,11 @@ MicMask is the first app of LMS (LiveMask Series).
 
 ## What it does
 
-Version 0.0.1:
+Version 0.1.0:
 
 - Choose your microphone.
-- One slider: deeper or higher.
+- Ready voices: robot, radio, monster and child.
+- Your own voice: one slider, deeper or higher.
 - On and off. When off, your normal voice passes through.
 - Hear myself: listen to the changed voice. Use headphones, or it echoes.
 - Shows the delay in milliseconds.
@@ -25,8 +26,9 @@ The next versions are in [ROADMAP.md](ROADMAP.md).
 ## Install
 
 1. Install **VB-CABLE** from [www.vb-cable.com](https://www.vb-cable.com). It needs admin rights and a restart. VB-CABLE is made by VB-Audio. It is a donationware, all participations are welcome.
-2. Run the MicMask setup file. Windows shows a warning because we don't buy a certificate: choose **More info**, then **Run anyway**.
-3. In Discord, open **Settings**, then **Voice & Video**, and set **Input device** to **CABLE Output**.
+2. Check your speakers. Installing VB-CABLE can make "CABLE Input" the default speakers of Windows, and then you hear nothing. Click the speaker icon in the taskbar and choose your own speakers or headphones again.
+3. Run the MicMask setup file. Windows shows a warning because we don't buy a certificate: choose **More info**, then **Run anyway**.
+4. In Discord, open **Settings**, then **Voice & Video**, and set **Input device** to **CABLE Output**.
 
 A company that installs VB-CABLE for its staff must buy licenses from VB-Audio.
 
@@ -40,7 +42,14 @@ VB-CABLE is a virtual cable: what MicMask plays into "CABLE Input" comes out of 
 
 ## Delay
 
-On the PC it was built on, with a USB microphone, the changed voice reaches the speakers about 35 ms after it was spoken. Most of that is Windows handing over the microphone's sound.
+Measured on the PC it was built on, with a USB microphone:
+
+| Where | Delay |
+|---|---|
+| To your own ears ("Hear myself") | about 35 ms |
+| To Discord (out of "CABLE Output") | about 85 ms |
+
+About 35 ms is MicMask and Windows handing over the microphone's sound. The other 50 ms is inside VB-CABLE at its default setting. People in a call start to notice at about 150 ms. The ready voices add no delay of their own.
 
 ## Build it yourself
 
