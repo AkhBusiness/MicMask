@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <title>MicMask</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="tools">
+    <label class="switch"><input type="checkbox" id="on" role="switch" checked><span class="track"></span><span data-text="on"></span></label>
+    <select id="mic" data-label="microphone"></select>
+    <label class="switch"><input type="checkbox" id="hear" role="switch"><span class="track"></span><span data-text="hear"></span></label>
+  </header>
+
+  <main>
+    <p class="label" data-text="level"></p>
+    <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="meter"><div id="level"></div></div>
+
+    <label class="label" for="pitch" data-text="voice"></label>
+    <input type="range" id="pitch" min="-12" max="12" step="1" value="-4">
+    <div class="ends"><span data-text="deeper"></span><span data-text="normal"></span><span data-text="higher"></span></div>
+  </main>
+
+  <footer class="status">
+    <span id="state"></span>
+    <span id="delay"></span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

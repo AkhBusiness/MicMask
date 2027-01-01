@@ -1,0 +1,72 @@
+const { invoke } = window.__TAURI__.core
+const $ = (id) => document.getElementById(id)
+
+// Every word the window shows is here, so another language only needs another list.
+const text = {
+  on: 'On',
+  hear: 'Hear myself',
+  microphone: 'Microphone',
+  level: 'Microphone level',
+  voice: 'Voice',
+  deeper: 'Deeper',
+  normal: 'Normal',
+  higher: 'Higher',
+  starting: 'Starting…',
+  sending: 'Sending to CABLE Input',
+  noCable: 'VB-CABLE is not installed',
+  cableError: 'CABLE Input could not be opened',
+  micError: 'The microphone is not available',
+  hearError: 'Your speakers could not be opened',
+  delay: (ms) => `Delay ${ms} ms`
+}
+
+for (const el of document.querySelectorAll('[data-text]')) el.textContent = text[el.dataset.text]
+for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', text[el.dataset.label])
+
+const sendVoice = () => invoke('set_voice', { on: $('on').checked, semitones: Number($('pitch').value) })
+
+async function listMicrophones() {
+  const select = $('mic')
+  const chosen = select.value
+  const mics = await invoke('microphones').catch(() => [])
+  select.replaceChildren(...mics.map((mic) => new Option(mic.name, mic.id)))
+  const keep = mics.find((mic) => mic.id === chosen) ?? mics.find((mic) => mic.is_default)
+  if (keep) select.value = keep.id
+}
+
+$('on').addEventListener('change', sendVoice)
+$('pitch').addEventListener('input', sendVoice)
+$('hear').addEventListener('change', () => invoke('set_hear', { on: $('hear').checked }))
+$('mic').addEventListener('change', () => invoke('set_microphone', { id: $('mic').value }))
+$('mic').addEventListener('pointerdown', listMicrophones)
+
+let shownLevel = 0
+
+async function showStatus() {
+  const s = await invoke('status').catch(() => null)
+  if (!s) return
+
+  // The bar covers the loudest 60 decibels, and falls back slowly so it can be read.
+  const now = s.level > 0 ? Math.max(0, 1 + (20 * Math.log10(s.level)) / 60) : 0
+  shownLevel = Math.max(now, shownLevel * 0.85)
+  const percent = Math.round(shownLevel * 100)
+  $('level').style.width = `${percent}%`
+  $('meter').setAttribute('aria-valuenow', percent)
+
+  let message = text.starting
+  let mood = ''
+  if (s.mic.state === 'error') [message, mood] = [text.micError, 'bad']
+  else if (s.cable.state === 'running') [message, mood] = [text.sending, 'good']
+  else if (s.cable.state === 'missing') [message, mood] = [text.noCable, 'bad']
+  else if (s.cable.state === 'error') [message, mood] = [text.cableError, 'bad']
+  if ($('hear').checked && s.monitor.state === 'error' && s.mic.state !== 'error') [message, mood] = [text.hearError, 'bad']
+  $('state').textContent = message
+  $('state').className = mood
+
+  const path = s.cable.state === 'running' ? s.cable : s.monitor.state === 'running' ? s.monitor : null
+  $('delay').textContent = path && path.delay_ms > 0 ? text.delay(Math.round(path.delay_ms)) : ''
+}
+
+listMicrophones()
+sendVoice()
+setInterval(showStatus, 100)

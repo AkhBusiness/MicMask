@@ -1,0 +1,13 @@
+{
+  "name": "micmask",
+  "version": "0.0.1",
+  "description": "Change your voice live, on Windows",
+  "private": true,
+  "scripts": {
+    "start": "tauri dev",
+    "dist": "node scripts/dist.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

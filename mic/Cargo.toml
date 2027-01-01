@@ -1,0 +1,11 @@
+[package]
+name = "lms-mic"
+version = "0.0.1"
+edition = "2021"
+publish = false
+description = "Microphone in, virtual cable out. Kept apart from MicMask so it can move to LMS-Common."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+wasapi = "0.29"
+windows-core = "0.101"
