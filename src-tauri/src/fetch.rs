@@ -26,8 +26,8 @@ pub struct Remote {
 pub const FILES: [Remote; 4] = [
     Remote {
         name: "contentvec.onnx",
-        size: 377_860_710,
-        sha256: "798ca3231c8027e734666b5ca9574c5836979e59823f7b8d00b10ffcee69a43b",
+        size: 377_865_754,
+        sha256: "7804fc936fc1d88002972e5d3628d7da7e01e3d65e9477f4ccd53e6860b74602",
     },
     Remote {
         name: "rmvpe.onnx",
@@ -36,13 +36,13 @@ pub const FILES: [Remote; 4] = [
     },
     Remote {
         name: "woman.onnx",
-        size: 112_481_025,
-        sha256: "a97d9795e5ccc3c5851b5572474b9641230c26204d54dff290dec4789d960dc1",
+        size: 110_896_403,
+        sha256: "4938d9466f63c95714049e3e37c8134b504826e1d9a0b02e1494032da491d7d5",
     },
     Remote {
         name: "man.onnx",
-        size: 112_481_025,
-        sha256: "03b929c0d3b304c53b2e7bcfe8cb2c8292aef2728f38486d2ded32b7a57e0a1e",
+        size: 110_896_403,
+        sha256: "d6c5159b13e5f080afda00eaadb577c9840863676ba0b0377e2c35a4b2b02e63",
     },
 ];
 
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn megabytes_are_rounded() {
-        assert_eq!(megabytes(852_030_178), 852);
+        assert_eq!(megabytes(850_450_600), 850);
         assert_eq!(megabytes(0), 0);
     }
 }

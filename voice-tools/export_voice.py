@@ -77,6 +77,10 @@ torch.onnx.export(
 heard = numpy.concatenate([numpy.load(file) for file in pathlib.Path(sys.argv[3]).glob("*.npy")])
 home = float(numpy.median(heard[heard > 0]))
 model = onnx.load(str(out))
+# PyTorch notes the path of this folder at every step. It does not belong in a file we pass on.
+from clean_onnx import forget_folders  # noqa: E402
+
+forget_folders(model)
 note = model.metadata_props.add()
 note.key, note.value = "micmask.pitch", f"{home:.1f}"
 onnx.save(model, str(out))

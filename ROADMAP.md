@@ -124,14 +124,15 @@ In the app: changing between the two voices takes about 1.5 seconds, a piece tak
 
 ## 0.3.0: what is built so far (2 January 2027)
 
-**Fetching the AI voice files.** When they are not found, the window shows "Download them (852 MB)" beside "Choose their folder…".
+**Fetching the AI voice files.** When they are not found, the window shows "Download them (850 MB)" beside "Choose their folder…".
 
 - Nothing is fetched before that click. It is the only time MicMask goes online. No sound leaves the PC.
-- A voice needs the two helper files (740 MB) and its own (112 MB). The second voice then only fetches its own file.
+- A voice needs the two helper files (740 MB) and its own (111 MB). The second voice then only fetches its own file.
 - They go into MicMask's own data folder (`%LOCALAPPDATA%\app.micmask.desktop\models`).
 - Every file is checked against its SHA-256 fingerprint before it is used. A damaged file is thrown away and the window says the download did not work.
 - Cancel keeps what has arrived, and the next try goes on from there.
 - The address is `https://github.com/AkhBusiness/MicMask/releases/download/models-1/`. That release does not exist yet: making it puts the four files online for everyone, so the owner decides.
+- Before publishing, the two voice files were found to carry the full path of the work folder in notes PyTorch leaves at every step (6628 of them each). `voice-tools/clean_onnx.py` removes them, and `export_voice.py` now does so by itself. The cleaned files give the same results.
 
 Tested in a copy of the program outside the source folder, against a server on the same PC:
 
@@ -139,7 +140,7 @@ Tested in a copy of the program outside the source folder, against a server on t
 |---|---|
 | A damaged file | "The download did not work. Try again." and nothing is left behind |
 | Cancel at 200 MB, then again | went on from byte 201,457,664, then the voice loaded |
-| The second voice | fetched 112 MB only |
+| The second voice | fetched its own file only |
 | Started again without a server | the voice loads from the fetched files |
 
 **VB-CABLE in the setup: what VB-Audio's licensing page says (read again on 2 January 2027).**
