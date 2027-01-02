@@ -6,7 +6,7 @@ Everything here is planned before 1.0.0. Fixes in between raise the last number 
 |---|---|---|
 | 0.0.1 | Choose the microphone, one deeper/higher slider, on/off, hear myself, the voice reaches Discord through VB-CABLE, the delay is measured. VB-CABLE is installed by hand. | Testing |
 | 0.1.0 | Ready voices: robot, radio, monster, child. Record and Play, to hear the voice after speaking. | Testing |
-| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Testing: two voices of our own (woman, man), the pitch is fitted by itself. Their files are not in the setup: MicMask asks once for their folder. |
+| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Done. Two voices of our own (woman, man), the pitch is fitted by itself. Their files are not in the setup: MicMask asks once for their folder. |
 | 0.3.0 | The setup installs VB-CABLE, with its origin and donation note. The AI voice files are fetched on first use. | Planned |
 | 0.4.0 | Saved voices | Planned |
 | 0.5.0 | Shortcut keys | Planned |

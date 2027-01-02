@@ -12,7 +12,7 @@ MicMask is the first app of LMS (LiveMask Series).
 
 ## What it does
 
-Version 0.2.0, being tested:
+Version 0.2.0:
 
 - AI voices: your words in a woman's or a man's voice, made on your own graphics card. MicMask moves your pitch into the voice's own range by itself; the slider moves it further. Their files are too big for the setup: the first time, MicMask asks for the folder they are in. Not for pretending to be a real person.
 - Choose your microphone.
