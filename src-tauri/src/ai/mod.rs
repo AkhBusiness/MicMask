@@ -53,6 +53,9 @@ struct Shared {
     detail: Mutex<String>,
     voice: Mutex<String>,
     voice_wanted: Mutex<String>,
+    /// The folder the user chose for the model files, and a nudge to look there.
+    folder_chosen: Mutex<Option<PathBuf>>,
+    look_again: AtomicBool,
     fit: AtomicU32,
     usual_hz: AtomicU32,
     work_ms: AtomicU32,
@@ -100,6 +103,8 @@ impl Default for AiEngine {
                 detail: Mutex::new(String::new()),
                 voice: Mutex::new(String::new()),
                 voice_wanted: Mutex::new(String::new()),
+                folder_chosen: Mutex::new(None),
+                look_again: AtomicBool::new(false),
                 fit: AtomicU32::new(0),
                 usual_hz: AtomicU32::new(0),
                 work_ms: AtomicU32::new(0),
@@ -135,6 +140,17 @@ impl AiEngine {
                 *worker = thread::Builder::new().name("micmask ai".into()).spawn(move || run(shared)).ok();
             }
         }
+    }
+
+    /// Says where the model files are. False, and nothing changes, when the folder lacks the
+    /// two helper models.
+    pub fn set_folder(&self, folder: PathBuf) -> bool {
+        if !has_helpers(&folder) {
+            return false;
+        }
+        *self.shared.folder_chosen.lock().unwrap() = Some(folder);
+        self.shared.look_again.store(true, Relaxed);
+        true
     }
 
     pub fn ready(&self) -> bool {
@@ -202,11 +218,12 @@ impl Drop for AiEngine {
     }
 }
 
-/// Where the model files are: the folder named in `MICMASK_MODELS`, a folder `models` next to
-/// the program, or, when run from the source folder, `trial/models`.
-pub fn models_folder() -> Option<PathBuf> {
+/// Where the model files are: the folder the user chose, the folder named in `MICMASK_MODELS`,
+/// a folder `models` next to the program, or, when run from the source folder, `trial/models`.
+pub fn models_folder(chosen: Option<PathBuf>) -> Option<PathBuf> {
     let complete = |folder: &PathBuf| has_helpers(folder);
     let mut places = Vec::new();
+    places.extend(chosen);
     if let Some(named) = std::env::var_os("MICMASK_MODELS") {
         places.push(PathBuf::from(named));
     }
@@ -235,6 +252,14 @@ fn run(shared: Arc<Shared>) {
     let mut sound = Vec::new();
 
     while !shared.stop.load(Relaxed) {
+        // The user chose a folder: try again, and from there if the models came from elsewhere.
+        if shared.look_again.swap(false, Relaxed) {
+            failed = false;
+            bad_voice = None;
+            if shared.folder_chosen.lock().unwrap().as_ref() != Some(&folder) {
+                loaded = None;
+            }
+        }
         if !shared.wanted.load(Relaxed) {
             // Idle. The models stay loaded, so switching back is instant.
             failed = false;
@@ -258,7 +283,8 @@ fn run(shared: Arc<Shared>) {
             }
             set(LOADING, String::new());
             let voice = shared.voice_wanted.lock().unwrap().clone();
-            match models_folder().filter(|found| found.join(&voice).is_file()) {
+            let chosen = shared.folder_chosen.lock().unwrap().clone();
+            match models_folder(chosen).filter(|found| found.join(&voice).is_file()) {
                 None => {
                     failed = true;
                     set(MISSING, String::new());

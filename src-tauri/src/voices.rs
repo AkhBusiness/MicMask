@@ -105,6 +105,11 @@ impl Choice {
         self.ai.status()
     }
 
+    /// Says where the AI voice files are. False when the folder doesn't have them.
+    pub fn set_models_folder(&self, folder: std::path::PathBuf) -> bool {
+        self.ai.set_folder(folder)
+    }
+
     /// A voice for one output that follows this choice.
     pub fn voice(&self) -> MaskVoice {
         MaskVoice {

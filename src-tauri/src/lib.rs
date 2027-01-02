@@ -50,6 +50,26 @@ fn play(app: State<'_, App>, on: bool) {
     app.engine.set_playing(on);
 }
 
+/// Says where the AI voice files are. False when the folder doesn't have them.
+#[tauri::command]
+fn set_models_folder(app: State<'_, App>, folder: String) -> bool {
+    app.choice.set_models_folder(folder.into())
+}
+
+/// Lets the user pick the folder with the AI voice files. Gives the folder back, nothing when
+/// the user closed the dialog, or an error when the files are not in it.
+#[tauri::command]
+async fn choose_models_folder(app: State<'_, App>, window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    let Some(picked) = rfd::AsyncFileDialog::new().set_parent(&window).pick_folder().await else {
+        return Ok(None);
+    };
+    let folder = picked.path().to_path_buf();
+    match app.choice.set_models_folder(folder.clone()) {
+        true => Ok(Some(folder.to_string_lossy().into_owned())),
+        false => Err("the files are not in that folder".into()),
+    }
+}
+
 /// What the window shows: the sound path, and the AI voice.
 #[derive(Serialize)]
 struct Everything {
@@ -76,7 +96,17 @@ pub fn run() {
             tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.focused(!quiet).build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![microphones, set_microphone, set_voice, set_hear, record, play, status])
+        .invoke_handler(tauri::generate_handler![
+            microphones,
+            set_microphone,
+            set_voice,
+            set_hear,
+            record,
+            play,
+            status,
+            set_models_folder,
+            choose_models_folder
+        ])
         .run(tauri::generate_context!())
         .expect("MicMask could not start");
 }

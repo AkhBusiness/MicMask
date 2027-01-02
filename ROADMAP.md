@@ -6,8 +6,8 @@ Everything here is planned before 1.0.0. Fixes in between raise the last number 
 |---|---|---|
 | 0.0.1 | Choose the microphone, one deeper/higher slider, on/off, hear myself, the voice reaches Discord through VB-CABLE, the delay is measured. VB-CABLE is installed by hand. | Testing |
 | 0.1.0 | Ready voices: robot, radio, monster, child. Record and Play, to hear the voice after speaking. | Testing |
-| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Building: the live path works, two voices of our own are trained (woman, man), and the pitch is fitted by itself. Their files are not in the setup yet. |
-| 0.3.0 | The setup installs VB-CABLE, with its origin and donation note | Planned |
+| 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Testing: two voices of our own (woman, man), the pitch is fitted by itself. Their files are not in the setup: MicMask asks once for their folder. |
+| 0.3.0 | The setup installs VB-CABLE, with its origin and donation note. The AI voice files are fetched on first use. | Planned |
 | 0.4.0 | Saved voices | Planned |
 | 0.5.0 | Shortcut keys | Planned |
 | 0.6.0 | Tray icon | Planned |
@@ -118,8 +118,8 @@ In the app: changing between the two voices takes about 1.5 seconds, a piece tak
 - The setup grew from 1.3 to 14.6 MB, because ONNX Runtime and DirectML are now inside it. Decide whether they should be fetched with the model files on first use instead, to keep the setup small for those who don't use the AI voice.
 - Shorter pieces (40 ms) would take about 20 ms off the delay, but leave little room when the graphics card is busy.
 - The licenses of the two helper files are settled as far as their pages tell. Both now come from RVC's own page (Hugging Face, `lj1995/VoiceConversionWebUI`), which is marked MIT: RMVPE ready to use, and ContentVec converted by us with `voice-tools/export_contentvec.py` from the `hubert_base.pt` there. ContentVec's own page (GitHub, `auspicious3000/contentvec`) is MIT too, but names no license for the model file separately. Our file gives the same numbers as the original (alike 1.000000 on 40 windows of speech) and the same results in MicMask as the ready-made file from a GPL-marked page, which is no longer used.
-- The files are large: about 700 MB for the two helper files plus about 110 MB per voice. They would be fetched on first use, not put in the setup.
-- A line in the app: not for pretending to be a real person.
+- The files are large: about 740 MB for the two helper files plus about 110 MB per voice. In 0.2.0 the installed app looks for them in a folder `models` beside itself, and otherwise shows "The AI voice files were not found" with a button to choose their folder, which it remembers. Fetching them on first use is moved to 0.3.0. It needs a free place to host them, such as a GitHub release, which makes them public.
+- The folder button was tested without its Windows dialog: the test gave the folder directly, so as not to open a dialog in front of the owner.
 
 ## Notes for later versions
 

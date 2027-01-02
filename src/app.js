@@ -16,7 +16,10 @@ const text = {
   woman: 'Woman (AI)',
   man: 'Man (AI)',
   aiLoading: 'Loading the AI voice…',
-  aiMissing: 'The AI voice files are not on this PC',
+  aiMissing: 'The AI voice files were not found',
+  aiChoose: 'Choose their folder…',
+  aiNotThere: 'The AI voice files are not in that folder',
+  aiNote: 'Not for pretending to be a real person.',
   aiError: 'The AI voice could not start',
   deeper: 'Deeper',
   normal: 'Normal',
@@ -60,6 +63,7 @@ function sendVoice() {
     sliderUse = use
   }
   $('own').hidden = voice !== 'own' && !isAi(voice)
+  $('ai-note').hidden = !isAi(voice)
   return invoke('set_voice', { on: $('on').checked, voice, semitones: Number($('pitch').value) })
 }
 
@@ -78,6 +82,20 @@ for (const choice of document.querySelectorAll('input[name=voice]')) choice.addE
 $('hear').addEventListener('change', () => invoke('set_hear', { on: $('hear').checked }))
 $('mic').addEventListener('change', () => invoke('set_microphone', { id: $('mic').value }))
 $('mic').addEventListener('pointerdown', listMicrophones)
+
+// The AI voice files are too big for the setup. The user says once where they are.
+let modelsHint = ''
+const savedModels = localStorage.getItem('models')
+if (savedModels) invoke('set_models_folder', { folder: savedModels })
+$('models').addEventListener('click', async () => {
+  try {
+    const folder = await invoke('choose_models_folder')
+    if (folder) localStorage.setItem('models', folder)
+    modelsHint = ''
+  } catch {
+    modelsHint = text.aiNotThere
+  }
+})
 
 const speakerError = (detail) => (detail.includes('virtual cable') ? text.cableIsSpeakers : text.hearError)
 
@@ -130,11 +148,13 @@ async function showStatus() {
   else if (s.cable.state === 'missing') [message, mood] = [text.noCable, 'bad']
   else if (s.cable.state === 'error') [message, mood] = [text.cableError, 'bad']
   if ($('hear').checked && s.monitor.state === 'error' && s.mic.state !== 'error') [message, mood] = [speakerError(s.monitor.detail), 'bad']
-  if ($('on').checked && isAi(chosenVoice()) && s.mic.state !== 'error') {
+  const aiChosen = $('on').checked && isAi(chosenVoice())
+  if (aiChosen && s.mic.state !== 'error') {
     if (s.ai.state === 'loading') [message, mood] = [text.aiLoading, '']
-    else if (s.ai.state === 'missing') [message, mood] = [text.aiMissing, 'bad']
+    else if (s.ai.state === 'missing') [message, mood] = [modelsHint || text.aiMissing, 'bad']
     else if (s.ai.state === 'error') [message, mood] = [text.aiError, 'bad']
   }
+  $('models').hidden = !(aiChosen && s.ai.state === 'missing')
   $('state').textContent = message
   $('state').className = mood
 
