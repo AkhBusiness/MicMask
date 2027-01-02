@@ -11,10 +11,11 @@ Everything here is planned before 1.0.0. Fixes in between raise the last number 
 | 0.4.0 | Saved voices | Planned |
 | 0.5.0 | Shortcut keys | Planned |
 | 0.6.0 | Tray icon | Planned |
-| 0.7.0 | Arabic and English | Planned |
+| 0.7.0 | Type to speak: what you type is spoken into the call in the chosen voice (was the planned app MicSpeak) | Planned |
+| 0.8.0 | Arabic and English | Planned |
 | 1.0.0 | First public release, once all of the above work | Planned |
 
-Left out: voices from paid or online services, and what belongs to the other LMS apps (noise removal, soundboard, subtitles, typing to speak).
+Left out: voices from paid or online services, and what belongs to the other LMS apps (noise removal, soundboard, subtitles and translation).
 
 ## 0.2.0: what the first check found (1 January 2027)
 
