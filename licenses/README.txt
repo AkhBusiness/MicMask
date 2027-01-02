@@ -16,8 +16,8 @@ Needed, not included in this version
   VB-CABLE is made by VB-Audio. It is a donationware, all participations are welcome.
   Install it from their site. MicMask plays into "CABLE Input".
 
-The AI voice, not included in this version
-  It needs model files that are not part of the setup yet. Its method is RVC,
+The AI voices, fetched when you ask for them
+  Their model files are too big for the setup. Their method is RVC,
   https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI (MIT).
   Our voices are trained from RVC's base model, which was made from the VCTK
   recordings (CC BY 4.0, University of Edinburgh), on speech from Kokoro,

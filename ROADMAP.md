@@ -7,7 +7,7 @@ Everything here is planned before 1.0.0. Fixes in between raise the last number 
 | 0.0.1 | Choose the microphone, one deeper/higher slider, on/off, hear myself, the voice reaches Discord through VB-CABLE, the delay is measured. VB-CABLE is installed by hand. | Testing |
 | 0.1.0 | Ready voices: robot, radio, monster, child. Record and Play, to hear the voice after speaking. | Testing |
 | 0.2.0 | Real voices (AI): open source, on the PC, nothing sent online. Starts with a check of the delay and of each voice's license. | Done. Two voices of our own (woman, man), the pitch is fitted by itself. Their files are not in the setup: MicMask asks once for their folder. |
-| 0.3.0 | The setup installs VB-CABLE, with its origin and donation note. The AI voice files are fetched on first use. | Planned |
+| 0.3.0 | The setup installs VB-CABLE, with its origin and donation note. The AI voice files are fetched on first use. | Building: the fetching works against a test server; the files are not online yet. The VB-CABLE part is not started. |
 | 0.4.0 | Saved voices | Planned |
 | 0.5.0 | Shortcut keys | Planned |
 | 0.6.0 | Tray icon | Planned |
@@ -121,6 +121,34 @@ In the app: changing between the two voices takes about 1.5 seconds, a piece tak
 - The licenses of the two helper files are settled as far as their pages tell. Both now come from RVC's own page (Hugging Face, `lj1995/VoiceConversionWebUI`), which is marked MIT: RMVPE ready to use, and ContentVec converted by us with `voice-tools/export_contentvec.py` from the `hubert_base.pt` there. ContentVec's own page (GitHub, `auspicious3000/contentvec`) is MIT too, but names no license for the model file separately. Our file gives the same numbers as the original (alike 1.000000 on 40 windows of speech) and the same results in MicMask as the ready-made file from a GPL-marked page, which is no longer used.
 - The files are large: about 740 MB for the two helper files plus about 110 MB per voice. In 0.2.0 the installed app looks for them in a folder `models` beside itself, and otherwise shows "The AI voice files were not found" with a button to choose their folder, which it remembers. Fetching them on first use is moved to 0.3.0. It needs a free place to host them, such as a GitHub release, which makes them public.
 - The folder button was tested without its Windows dialog: the test gave the folder directly, so as not to open a dialog in front of the owner.
+
+## 0.3.0: what is built so far (2 January 2027)
+
+**Fetching the AI voice files.** When they are not found, the window shows "Download them (852 MB)" beside "Choose their folder…".
+
+- Nothing is fetched before that click. It is the only time MicMask goes online. No sound leaves the PC.
+- A voice needs the two helper files (740 MB) and its own (112 MB). The second voice then only fetches its own file.
+- They go into MicMask's own data folder (`%LOCALAPPDATA%\app.micmask.desktop\models`).
+- Every file is checked against its SHA-256 fingerprint before it is used. A damaged file is thrown away and the window says the download did not work.
+- Cancel keeps what has arrived, and the next try goes on from there.
+- The address is `https://github.com/AkhBusiness/MicMask/releases/download/models-1/`. That release does not exist yet: making it puts the four files online for everyone, so the owner decides.
+
+Tested in a copy of the program outside the source folder, against a server on the same PC:
+
+| Case | Result |
+|---|---|
+| A damaged file | "The download did not work. Try again." and nothing is left behind |
+| Cancel at 200 MB, then again | went on from byte 201,457,664, then the voice loaded |
+| The second voice | fetched 112 MB only |
+| Started again without a server | the voice loads from the fetched files |
+
+**VB-CABLE in the setup: what VB-Audio's licensing page says (read again on 2 January 2027).**
+
+- The basic VB-CABLE package may be distributed "AS IS" together with an application, free or commercial, and may be put inside its installer and installed silently, as long as the donationware model still applies.
+- So the setup, the app or the site must name its origin, www.vb-cable.com, and say: "VB-CABLE is a donationware, all participations are welcome."
+- The page does not ask us to get permission first. But the `readme.txt` inside driver pack 46 still says it may not be put in another setup "without Author agreement". The two disagree.
+- A+B and C+D may not be bundled.
+- The current pack is `VBCABLE_Driver_Pack46.zip` (1.29 MB) from `download.vb-audio.com`.
 
 ## Notes for later versions
 

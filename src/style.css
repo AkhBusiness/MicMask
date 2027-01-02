@@ -121,7 +121,7 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
 .ends { display: flex; justify-content: space-between; margin-top: 4px; color: var(--soft); font-size: 13px; }
 
 .note { margin: 12px 0 0; color: var(--soft); font-size: 13px; }
-main button { margin-top: 10px; }
+.get { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 .status {
   display: flex;

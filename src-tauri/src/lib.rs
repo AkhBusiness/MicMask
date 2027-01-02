@@ -1,18 +1,27 @@
 pub mod ai;
+pub mod fetch;
 pub mod pitch;
 pub mod voices;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use ai::AiStatus;
+use fetch::{Fetch, FetchStatus};
 use lms_mic::{Engine, MicInfo, Status, Voice};
 use serde::Serialize;
-use tauri::State;
+use tauri::{Manager, State};
 use voices::{Choice, Kind};
 
 struct App {
     engine: Engine,
     choice: Choice,
+    fetch: Fetch,
+}
+
+/// Where fetched AI voice files are kept: the program's own data folder.
+fn fetched_folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_local_data_dir().map_err(|error| error.to_string())?.join("models"))
 }
 
 #[tauri::command]
@@ -70,17 +79,42 @@ async fn choose_models_folder(app: State<'_, App>, window: tauri::WebviewWindow)
     }
 }
 
-/// What the window shows: the sound path, and the AI voice.
+/// How many megabytes would be fetched for a voice ("woman" or "man"): what is not on the
+/// PC yet of the two helper files and the voice's own.
+#[tauri::command]
+fn models_needed(handle: tauri::AppHandle, voice: String) -> Result<u32, String> {
+    let Some(file) = Kind::from_name(&voice).ai_file() else { return Ok(0) };
+    let bytes = fetch::needed(&fetched_folder(&handle)?, file).iter().map(|file| file.size).sum();
+    Ok(fetch::megabytes(bytes))
+}
+
+/// Fetches the AI voice files a voice needs. This is the only time MicMask goes online, and
+/// only when the user asks.
+#[tauri::command]
+fn fetch_models(app: State<'_, App>, handle: tauri::AppHandle, voice: String) -> Result<(), String> {
+    let Some(file) = Kind::from_name(&voice).ai_file() else { return Ok(()) };
+    let ai = app.choice.ai();
+    app.fetch.start(fetched_folder(&handle)?, file, move || ai.look_again());
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_fetch(app: State<'_, App>) {
+    app.fetch.cancel();
+}
+
+/// What the window shows: the sound path, the AI voice, and the fetching of its files.
 #[derive(Serialize)]
 struct Everything {
     #[serde(flatten)]
     sound: Status,
     ai: AiStatus,
+    fetch: FetchStatus,
 }
 
 #[tauri::command]
 fn status(app: State<'_, App>) -> Everything {
-    Everything { sound: app.engine.status(), ai: app.choice.ai_status() }
+    Everything { sound: app.engine.status(), ai: app.choice.ai_status(), fetch: app.fetch.status() }
 }
 
 pub fn run() {
@@ -88,8 +122,11 @@ pub fn run() {
     let for_voices = choice.clone();
     let engine = Engine::new(Arc::new(move |_| Box::new(for_voices.voice()) as Box<dyn Voice>));
     tauri::Builder::default()
-        .manage(App { engine, choice })
+        .manage(App { engine, choice, fetch: Fetch::default() })
         .setup(|app| {
+            if let Ok(folder) = fetched_folder(app.handle()) {
+                app.state::<App>().choice.ai().set_fetched_folder(folder);
+            }
             // A test opens the window without taking the keyboard away from whoever uses the PC.
             let quiet = std::env::var_os("MICMASK_TEST").is_some();
             let config = &app.config().app.windows[0];
@@ -105,7 +142,10 @@ pub fn run() {
             play,
             status,
             set_models_folder,
-            choose_models_folder
+            choose_models_folder,
+            models_needed,
+            fetch_models,
+            cancel_fetch
         ])
         .run(tauri::generate_context!())
         .expect("MicMask could not start");

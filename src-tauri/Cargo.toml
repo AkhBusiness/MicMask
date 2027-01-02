@@ -1,6 +1,6 @@
 [package]
 name = "micmask"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 publish = false
 
@@ -16,7 +16,9 @@ ort = { version = "=2.0.0-rc.15", features = ["directml"] }
 rfd = { version = "0.18.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11.3"
 tauri = { version = "2", features = [] }
+ureq = { version = "3.6.1", default-features = false, features = ["native-tls"] }
 
 [dev-dependencies]
 wasapi = "0.29"

@@ -18,6 +18,10 @@ const text = {
   aiLoading: 'Loading the AI voice…',
   aiMissing: 'The AI voice files were not found',
   aiChoose: 'Choose their folder…',
+  aiFetch: (mb) => `Download them (${mb} MB)`,
+  aiFetching: (done, all) => `Downloading the AI voice files: ${done} of ${all} MB`,
+  aiFetchFailed: 'The download did not work. Try again.',
+  cancel: 'Cancel',
   aiNotThere: 'The AI voice files are not in that folder',
   aiNote: 'Not for pretending to be a real person.',
   aiError: 'The AI voice could not start',
@@ -97,6 +101,15 @@ $('models').addEventListener('click', async () => {
   }
 })
 
+// Or MicMask fetches them, only when this button is clicked.
+let fetching = false
+let neededMb = 0
+let neededAsked = 0
+$('fetch').addEventListener('click', () => {
+  modelsHint = ''
+  invoke(fetching ? 'cancel_fetch' : 'fetch_models', fetching ? {} : { voice: chosenVoice() })
+})
+
 const speakerError = (detail) => (detail.includes('virtual cable') ? text.cableIsSpeakers : text.hearError)
 
 // The test recorder: record the changed voice, then play it back.
@@ -154,7 +167,18 @@ async function showStatus() {
     else if (s.ai.state === 'missing') [message, mood] = [modelsHint || text.aiMissing, 'bad']
     else if (s.ai.state === 'error') [message, mood] = [text.aiError, 'bad']
   }
-  $('models').hidden = !(aiChosen && s.ai.state === 'missing')
+  // While the files are missing: fetch them or say where they are.
+  const missing = aiChosen && s.ai.state === 'missing'
+  fetching = s.fetch.state === 'running'
+  if (missing && fetching) [message, mood] = [text.aiFetching(s.fetch.done_mb, s.fetch.total_mb), '']
+  else if (missing && s.fetch.state === 'error' && !modelsHint) [message, mood] = [text.aiFetchFailed, 'bad']
+  if (missing && !fetching && Date.now() - neededAsked > 1000) {
+    neededAsked = Date.now()
+    invoke('models_needed', { voice: chosenVoice() }).then((mb) => (neededMb = mb)).catch(() => {})
+  }
+  $('fetch').hidden = !missing || (!fetching && !neededMb)
+  $('fetch').textContent = fetching ? text.cancel : text.aiFetch(neededMb)
+  $('models').hidden = !missing || fetching
   $('state').textContent = message
   $('state').className = mood
 

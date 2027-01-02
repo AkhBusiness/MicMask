@@ -56,6 +56,8 @@ struct Shared {
     /// The folder the user chose for the model files, and a nudge to look there.
     folder_chosen: Mutex<Option<PathBuf>>,
     look_again: AtomicBool,
+    /// The folder the program fetches the model files into.
+    folder_fetched: Mutex<Option<PathBuf>>,
     fit: AtomicU32,
     usual_hz: AtomicU32,
     work_ms: AtomicU32,
@@ -105,6 +107,7 @@ impl Default for AiEngine {
                 voice_wanted: Mutex::new(String::new()),
                 folder_chosen: Mutex::new(None),
                 look_again: AtomicBool::new(false),
+                folder_fetched: Mutex::new(None),
                 fit: AtomicU32::new(0),
                 usual_hz: AtomicU32::new(0),
                 work_ms: AtomicU32::new(0),
@@ -151,6 +154,17 @@ impl AiEngine {
         *self.shared.folder_chosen.lock().unwrap() = Some(folder);
         self.shared.look_again.store(true, Relaxed);
         true
+    }
+
+    /// Says where fetched model files are put, and looks there.
+    pub fn set_fetched_folder(&self, folder: PathBuf) {
+        *self.shared.folder_fetched.lock().unwrap() = Some(folder);
+        self.look_again();
+    }
+
+    /// Looks for the model files again, after some arrived.
+    pub fn look_again(&self) {
+        self.shared.look_again.store(true, Relaxed);
     }
 
     pub fn ready(&self) -> bool {
@@ -218,19 +232,23 @@ impl Drop for AiEngine {
     }
 }
 
-/// Where the model files are: the folder the user chose, the folder named in `MICMASK_MODELS`,
-/// a folder `models` next to the program, or, when run from the source folder, `trial/models`.
-pub fn models_folder(chosen: Option<PathBuf>) -> Option<PathBuf> {
-    let complete = |folder: &PathBuf| has_helpers(folder);
+/// Where the model files for a voice are: the folder the user chose, the folder named in
+/// `MICMASK_MODELS`, a folder `models` next to the program, the folder they are fetched into,
+/// or, when run from the source folder, `trial/models`. The first that has the two helpers
+/// and the voice.
+pub fn models_folder(chosen: Option<PathBuf>, fetched: Option<PathBuf>, voice: &str) -> Option<PathBuf> {
+    let complete = |folder: &PathBuf| has_helpers(folder) && folder.join(voice).is_file();
     let mut places = Vec::new();
     places.extend(chosen);
     if let Some(named) = std::env::var_os("MICMASK_MODELS") {
         places.push(PathBuf::from(named));
     }
-    if let Ok(program) = std::env::current_exe() {
-        if let Some(folder) = program.parent() {
-            places.push(folder.join("models"));
-        }
+    let program = std::env::current_exe().ok();
+    if let Some(folder) = program.as_deref().and_then(|program| program.parent()) {
+        places.push(folder.join("models"));
+    }
+    places.extend(fetched);
+    if let Some(program) = &program {
         places.extend(program.ancestors().skip(1).take(6).map(|folder| folder.join("trial").join("models")));
     }
     places.into_iter().find(complete)
@@ -240,6 +258,11 @@ fn run(shared: Arc<Shared>) {
     let set = |state: u32, detail: String| {
         *shared.detail.lock().unwrap() = detail;
         shared.state.store(state, Relaxed);
+    };
+    let find = |voice: &str| {
+        let chosen = shared.folder_chosen.lock().unwrap().clone();
+        let fetched = shared.folder_fetched.lock().unwrap().clone();
+        models_folder(chosen, fetched, voice)
     };
     let mut loaded: Option<Converter> = None;
     let mut folder = PathBuf::new();
@@ -256,7 +279,7 @@ fn run(shared: Arc<Shared>) {
         if shared.look_again.swap(false, Relaxed) {
             failed = false;
             bad_voice = None;
-            if shared.folder_chosen.lock().unwrap().as_ref() != Some(&folder) {
+            if shared.folder_chosen.lock().unwrap().as_ref().is_some_and(|chosen| *chosen != folder) {
                 loaded = None;
             }
         }
@@ -283,8 +306,7 @@ fn run(shared: Arc<Shared>) {
             }
             set(LOADING, String::new());
             let voice = shared.voice_wanted.lock().unwrap().clone();
-            let chosen = shared.folder_chosen.lock().unwrap().clone();
-            match models_folder(chosen).filter(|found| found.join(&voice).is_file()) {
+            match find(&voice) {
                 None => {
                     failed = true;
                     set(MISSING, String::new());
@@ -312,6 +334,11 @@ fn run(shared: Arc<Shared>) {
         if converter.rvc().voice_file != voice {
             if bad_voice.as_deref() != Some(voice.as_str()) {
                 set(LOADING, String::new());
+                // The voice may be in another folder than the one in use: load all from there.
+                if !folder.join(&voice).is_file() && find(&voice).is_some() {
+                    loaded = None;
+                    continue;
+                }
                 let opened = match folder.join(&voice).is_file() {
                     true => converter.rvc().set_voice(&folder, &voice),
                     false => Err(String::new()),

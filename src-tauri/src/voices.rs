@@ -110,6 +110,11 @@ impl Choice {
         self.ai.set_folder(folder)
     }
 
+    /// The AI engine, to tell it where fetched files go and when they have arrived.
+    pub fn ai(&self) -> Arc<AiEngine> {
+        self.ai.clone()
+    }
+
     /// A voice for one output that follows this choice.
     pub fn voice(&self) -> MaskVoice {
         MaskVoice {

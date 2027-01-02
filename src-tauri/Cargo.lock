@@ -1641,15 +1641,17 @@ dependencies = [
 
 [[package]]
 name = "micmask"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "lms-mic",
  "ort",
  "rfd",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
+ "ureq",
  "wasapi",
  "windows-core 0.101.0",
 ]
